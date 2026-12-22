@@ -1,6 +1,6 @@
 """Score immutable forecast batches; ties and pending games have separate counts."""
 
-from .freshness import timestamp
+from .freshness import issue_moment, timestamp
 from .model import scores
 
 
@@ -35,7 +35,7 @@ def score_batch(forecast_snapshot, scoreboard):
                 raise ValueError("Result team mismatch")
             if issued_at and timestamp(issued_at) >= timestamp(result["kickoff"]):
                 raise ValueError("Forecast was issued at or after kickoff")
-            elif not issued_at and issued >= result["kickoff"][:10]:
+            elif not issued_at and issue_moment(issued) >= timestamp(result["kickoff"]):
                 raise ValueError("Date-only forecast cannot establish a pregame issue time")
             if not result["completed"]:
                 row["status"] = "pending"

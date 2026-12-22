@@ -8,8 +8,9 @@ import numpy as np
 from .features import BASE_NAMES
 from .freshness import timestamp
 
-OUT = {"Out", "Doubtful", "Injured Reserve", "IR", "Suspension", "Inactive"}
-RESERVE = {"Injured Reserve", "IR"}
+# Reserve-list players cannot play, but weekly practice reports never list them.
+RESERVE = {"Injured Reserve", "IR", "Physically Unable to Perform", "PUP", "Non-Football Injury", "NFI"}
+OUT = {"Out", "Doubtful", "Suspension", "Inactive"} | RESERVE
 OL = {"C", "G", "T", "OT", "OG", "OL", "LT", "LG", "RG", "RT"}
 SKILL = {"RB", "FB", "WR", "TE", "HB"}
 SECONDARY = {"CB", "DB", "S", "FS", "SS", "LCB", "RCB", "NB"}
@@ -269,7 +270,7 @@ class FeatureEngine:
             state["skill_quality_loss"] = None
         elif quality_losses:
             state["skill_quality_loss"] = sum(quality_losses)
-        elif not any(r.get("status") in OUT and position_group(r.get("position")) in {"WR", "TE", "RB"} for r in rows):
+        elif not any(r.get("status") in OUT - RESERVE and position_group(r.get("position")) in {"WR", "TE", "RB"} for r in rows):
             state["skill_quality_loss"] = 0.
         # Unmapped recent losses cannot establish a zero experience gap.
         if replacement_unknown or (state["unmapped"] and not roles):

@@ -17,7 +17,7 @@ From the repository root, install Python dependencies with `python -m pip instal
 ```powershell
 npm ci --prefix web
 npm --prefix web run build
-python scripts/configure_dashboard.py --snapshot data/snapshots/dashboard-week10-release-2026-11-16.json --complete --copy-assets
+python scripts/configure_dashboard.py --snapshot data/snapshots/dashboard-tracker-review-2026-11-16.json --complete --copy-assets
 python -m nfl_predictor serve --season 2026 --week 10 --metadata data/snapshots/venues-v4-2026-11-15.json --dataset data/snapshots/dataset-v4-2026-11-16.json.gz --forecast archive/session-2026-11-10/enhanced/model.json --forecast reports/2026-11-16-complete/monday-with-totals/forecast.json
 ```
 
@@ -30,7 +30,7 @@ For your hosted website, serve `web/dist` and proxy same-origin `live-week.json`
 ## Static-only hosting
 
 ```powershell
-python scripts/package_dashboard.py --snapshot data/snapshots/dashboard-week10-release-2026-11-16.json --output dist/no-fun-league-week10.zip
+python scripts/package_dashboard.py --snapshot data/snapshots/dashboard-tracker-review-2026-11-16.json --output dist/no-fun-league-week10.zip
 ```
 
 Upload the archive's `index.html`, `live-week.json` and `team-logos` together to a directory served over HTTP(S). The included JSON is dated; it does not become fresh just because a browser reloads it.

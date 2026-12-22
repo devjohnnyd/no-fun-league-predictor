@@ -238,6 +238,10 @@ def replace_season(historical, current, season):
             raise ValueError("Current-season aggregates contain a different season")
         result[key] = [row for row in historical[key] if row_season(row) != season] + current[key]
     result["players"] = current["players"]
-    result["sources"] = [*historical["sources"], *current["sources"]]
-    result["quality"] = {"historical": historical["quality"], "refreshed_season": season, "current": current["quality"]}
+    # Refreshing an already refreshed dataset replaces that refresh, so its receipts and quality report go with it.
+    quality, sources = historical["quality"], historical["sources"]
+    if quality.get("refreshed_season") == season and "historical_sources" in quality:
+        quality, sources = quality["historical"], sources[:quality["historical_sources"]]
+    result["sources"] = [*sources, *current["sources"]]
+    result["quality"] = {"historical": quality, "historical_sources": len(sources), "refreshed_season": season, "current": current["quality"]}
     return result

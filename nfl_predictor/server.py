@@ -36,13 +36,13 @@ def week_kickoffs(dataset, season):
 
 
 def current_week(dataset, season, now=None):
-    """A week stays current until 6 AM Eastern on the Tuesday after its last game."""
+    """A week stays current until 6 AM Eastern on the Tuesday after its last game, or Wednesday after a Tuesday finale."""
     now = now or datetime.now(timezone.utc)
     weeks = week_kickoffs(dataset, season)
     for week in sorted(weeks):
         last = max(weeks[week]).date()
-        tuesday = last + timedelta(days=(1 - last.weekday()) % 7 or 7)
-        if now < datetime.combine(tuesday, dt_time(6), EASTERN):
+        rollover = last + timedelta(days=(1 - last.weekday()) % 7 or 1)
+        if now < datetime.combine(rollover, dt_time(6), EASTERN):
             return week
     return max(weeks) if weeks else 1
 
@@ -91,7 +91,8 @@ class WeekFeed:
 
     def get(self):
         with self.lock:
-            if self.cached is None or time.monotonic() - self.updated >= self.ttl:
+            # Zero means invalidated: the monotonic clock starts near zero at boot, so an age check alone would ignore it.
+            if self.cached is None or not self.updated or time.monotonic() - self.updated >= self.ttl:
                 manifest = fetch_week(self.season, self.week)
                 actual = {str(g["event_id"]): (normalize_team(g["home"]), normalize_team(g["away"])) for g in manifest["games"]}
                 missing = self.expected_games.keys() - actual.keys()
@@ -197,7 +198,7 @@ class SeasonFeeds:
         status = self.refresh.status
         if status.get("state") == "running":
             return None
-        if status.get("week") == week and status.get("completedAt") and                 (now - timestamp(status["completedAt"])).total_seconds() < STALE_CONTEXT_SECONDS:
+        if status.get("week") == week and status.get("completedAt") and (now - timestamp(status["completedAt"])).total_seconds() < STALE_CONTEXT_SECONDS:
             return None
         if self.refresh.cached_models(week, now) is None:
             return None
@@ -246,6 +247,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     active.updated = 0
                 value, status = active.get(), 200
             except Exception:
+                log.exception("Week %s score feed failed", week)
                 value, status = {"error": "Score provider unavailable; retry later"}, 503
             data = json.dumps(value, separators=(",", ":"), allow_nan=False).encode("utf-8")
             self.send_response(status)
@@ -280,7 +282,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
         # Refresh can make many external reads; reject cross-site triggers.
         origin = self.headers.get("Origin")
-        if origin and origin != f"http://{self.headers.get('Host')}":
+        # Compare hosts only: an HTTPS reverse proxy forwards an https origin to this plain HTTP server.
+        if origin and origin.split("://", 1)[-1] != self.headers.get("Host"):
             self.send_error(403)
             return
         try:

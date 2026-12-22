@@ -1,5 +1,5 @@
 """Read-only season scoring of recorded picks, independently of model fitting."""
-from datetime import date, datetime, time as dt_time, timezone
+from datetime import datetime, timezone
 import logging
 import json
 import math
@@ -9,7 +9,7 @@ import time
 from zoneinfo import ZoneInfo
 
 from .features import normalize_team
-from .freshness import timestamp
+from .freshness import issue_moment, timestamp
 from .model import scores
 from .storage import clean, read_json
 from .totals import card_rows, total_forecasts
@@ -36,9 +36,7 @@ def schedule_index(dataset, season):
 def issue_time(batch):
     if batch.get("issued_at"):
         return batch["issued_at"], timestamp(batch["issued_at"]), "exact"
-    day = date.fromisoformat(batch["as_of"])
-    end = datetime.combine(day,dt_time.max,ZoneInfo("America/New_York")).astimezone(timezone.utc)
-    return day.isoformat(), end, "date"
+    return batch["as_of"], issue_moment(batch["as_of"]), "date"
 
 
 def probability(value):

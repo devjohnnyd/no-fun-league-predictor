@@ -10,8 +10,12 @@ from urllib.request import Request, urlopen
 from .freshness import timestamp
 
 
+def american_price(odds):
+    return float(str(odds).replace("−", "-").replace("EVEN", "100"))
+
+
 def implied_probability(american):
-    value = float(str(american).replace("−", "-").replace("EVEN", "100"))
+    value = american_price(american)
     if not math.isfinite(value) or abs(value) < 100:
         raise ValueError("Invalid American odds")
     return 100 / (value + 100) if value > 0 else -value / (-value + 100)
@@ -29,15 +33,15 @@ def espn_quotes(summary, game, receipt):
     quotes = []
     for center in summary.get("pickcenter", []):
         try:
-            ml = center.get("moneyline", {})
-            home = center.get("homeTeamOdds", {}).get("moneyLine")
-            away = center.get("awayTeamOdds", {}).get("moneyLine")
+            ml = center.get("moneyline") or {}
+            home = (center.get("homeTeamOdds") or {}).get("moneyLine")
+            away = (center.get("awayTeamOdds") or {}).get("moneyLine")
             if home is None:
                 home = ml["home"]["close"]["odds"]
             if away is None:
                 away = ml["away"]["close"]["odds"]
-            quotes.append({"event_id": game["event_id"], "book": center.get("provider", {}).get("name", "ESPN-listed provider"),
-                           "home_price": float(home), "away_price": float(away), **remove_margin(home, away),
+            quotes.append({"event_id": game["event_id"], "book": (center.get("provider") or {}).get("name", "ESPN-listed provider"),
+                           "home_price": american_price(home), "away_price": american_price(away), **remove_margin(home, away),
                            "observed_at": observed, "url": receipt["url"],
                            "timing": "Latest quote observed before kickoff; provider update time not independently established"})
         except (KeyError, ValueError, TypeError):

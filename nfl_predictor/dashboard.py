@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from .engine import FeatureEngine
 from .features import normalize_team
-from .freshness import timestamp
+from .freshness import issue_moment, timestamp
 from .storage import clean
 
 
@@ -20,7 +20,7 @@ def week_payload(manifest, metadata, batches, dataset=None, card=None):
     now = datetime.now(timezone.utc)
     forecasts, original = {}, {}
     for batch in batches:
-        issued = timestamp(batch.get("issued_at") or batch["as_of"] + "T23:59:59+00:00").isoformat()
+        issued = issue_moment(batch.get("issued_at") or batch["as_of"]).isoformat()
         for forecast in batch["forecast"]:
             event = str(forecast["espn_id"])
             candidate = {**forecast, "issued_at": batch.get("issued_at") or batch["as_of"], "sort_time": issued}

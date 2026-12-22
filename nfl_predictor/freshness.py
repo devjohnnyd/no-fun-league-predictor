@@ -1,7 +1,8 @@
 """Pregame checks. Retrieval time alone never establishes an official lineup."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 import math
+from zoneinfo import ZoneInfo
 
 UTC = timezone.utc
 REQUIRED = {"stats": 48., "injuries": 24., "depth": 24., "weather": 12., "staff": 168.}
@@ -12,6 +13,13 @@ def timestamp(value):
     if result.tzinfo is None:
         raise ValueError("Timestamps must include a timezone")
     return result.astimezone(UTC)
+
+
+def issue_moment(value):
+    """A date-only issue time proves no more than the end of that Eastern day."""
+    if len(value) == 10:
+        return datetime.combine(date.fromisoformat(value), time.max, ZoneInfo("America/New_York")).astimezone(UTC)
+    return timestamp(value)
 
 
 def check_pregame(game, now=None, final=False):

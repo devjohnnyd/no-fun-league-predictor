@@ -78,3 +78,19 @@ test("complete reordered score updates are accepted without changing the old sna
   assert.doesNotThrow(() => validateMatchupRefresh(rows, next));
   assert.equal(rows[0].homeScore, undefined);
 });
+
+test("the lock form keeps its submit button on desktop, where shared detail actions are hidden", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../web/src/content/dashboard/dashboard.css", import.meta.url), "utf8");
+  assert.match(css, /^\.nfl-lock-form \.nfl-detail-actions \{ display:flex;/m);
+});
+test("the documented setup snapshot includes every week the client must validate", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const doc of ["README.md", "docs/hosting.md"]) {
+    const text = await readFile(new URL(`../${doc}`, import.meta.url), "utf8");
+    for (const [, path] of text.matchAll(/configure_dashboard\.py --snapshot (\S+)/g)) {
+      const snapshot = JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), "utf8"));
+      assert.equal(Object.keys(snapshot.seasonSchedule).length, 18, `${doc}: ${path}`);
+    }
+  }
+});

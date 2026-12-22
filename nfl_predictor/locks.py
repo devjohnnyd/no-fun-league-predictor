@@ -9,7 +9,8 @@ from pathlib import Path
 import sqlite3
 import time
 
-from .freshness import timestamp
+from .engine import OUT as SERIOUS_STATUSES
+from .freshness import issue_moment, timestamp
 
 PASSWORD_ENV = "NFL_LOCK_PASSWORD"
 FAILED_PASSWORD_DELAY_SECONDS = 1
@@ -17,7 +18,6 @@ PROBABILITY_SHIFT = .03
 WIND_SHIFT_MPH = 5
 TEMPERATURE_SHIFT_F = 10
 PRECIP_SHIFT = .25
-SERIOUS_STATUSES = {"Out", "Doubtful", "Injured Reserve", "Suspension", "Physically Unable to Perform"}
 
 
 class LockError(Exception):
@@ -36,18 +36,13 @@ def check_password(given):
         raise LockError("Incorrect lock password.", 403)
 
 
-def moment(value):
-    """Batch dates without a time count as the end of that day, matching the dashboard."""
-    return timestamp(value + "T23:59:59+00:00" if len(value) == 10 else value)
-
-
 def projected_qbs(row, inputs):
     """A newer input check outranks the last released forecast, which a QB change can block."""
     current = {"source": "Saved forecast", "checkedAt": row.get("forecastIssuedAt"),
                "home": {"name": row.get("homeQb"), "status": row.get("homeQbStatus")},
                "away": {"name": row.get("awayQb"), "status": row.get("awayQbStatus")}}
     check = (inputs or {}).get(row["eventId"])
-    if check and check.get("qbs") and (not row.get("forecastIssuedAt") or moment(check["checkedAt"]) > moment(row["forecastIssuedAt"])):
+    if check and check.get("qbs") and (not row.get("forecastIssuedAt") or issue_moment(check["checkedAt"]) > issue_moment(row["forecastIssuedAt"])):
         current = {"source": "Latest input check", "checkedAt": check["checkedAt"], **check["qbs"]}
     return current
 

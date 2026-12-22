@@ -23,7 +23,7 @@ Requires Python 3.11+, Node 22.12+ (Node 24 recommended), and npm:
 python -m pip install -e .
 npm ci --prefix web
 npm --prefix web run build
-python scripts/configure_dashboard.py --snapshot data/snapshots/dashboard-week10-release-2026-11-16.json --complete --copy-assets
+python scripts/configure_dashboard.py --snapshot data/snapshots/dashboard-tracker-review-2026-11-16.json --complete --copy-assets
 python -m nfl_predictor serve --season 2026 --week 10 --metadata data/snapshots/venues-v4-2026-11-15.json --dataset data/snapshots/dataset-v4-2026-11-16.json.gz --forecast archive/session-2026-11-10/enhanced/model.json --forecast reports/2026-11-16-complete/monday-with-totals/forecast.json
 ```
 

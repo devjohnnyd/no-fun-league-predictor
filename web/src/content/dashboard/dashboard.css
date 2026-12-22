@@ -236,6 +236,8 @@
 .nfl-lock-form dl div { display:flex; justify-content:space-between; gap:12px; }
 .nfl-lock-form dt { color:var(--secondary); }
 .nfl-lock-form dd { margin:0; text-align:right; font-weight:600; }
+/* .nfl-detail-actions is mobile-only for game details; a form always needs its submit button. */
+.nfl-lock-form .nfl-detail-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
 .nfl-lock-password { display:grid; gap:6px; font-size:13px; }
 .nfl-lock-password input { font:inherit; min-height:44px; padding:8px 10px; color:var(--text); background:var(--control); border:1px solid var(--border-strong); border-radius:10px; }
 .nfl-lock-error { color:var(--negative); font-size:13px; }

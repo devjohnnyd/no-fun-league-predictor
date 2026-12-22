@@ -5,11 +5,8 @@ from pathlib import Path
 from .evaluate import evaluate
 from .freshness import check_pregame
 from .sources import refresh
+from .storage import read_json as read, write_new
 from .tracking import score_batch
-
-
-def read(path):
-    return json.loads(path.read_text())
 
 
 def save_new(path, value):
@@ -149,10 +146,9 @@ def main():
             raise SystemExit(1)
     elif args.command == "export-week":
         from .dashboard import week_payload
-        from .storage import read_json, write_new
-        manifest = read_json(args.manifest)
+        manifest = read(args.manifest)
         card_path = args.card or args.root / f"data/cards/{manifest['season']}-week{manifest['week']}.json"
-        result = week_payload(manifest, read_json(args.metadata), [read_json(p) for p in args.forecast], read_json(args.dataset) if args.dataset else None, read_json(card_path) if card_path.is_file() else None)
+        result = week_payload(manifest, read(args.metadata), [read(p) for p in args.forecast], read(args.dataset) if args.dataset else None, read(card_path) if card_path.is_file() else None)
         write_new(args.output, result)
         print(json.dumps({"games": len(result["queries"]["matchups"]["rows"]), "output": str(args.output)}))
     elif args.command == "serve":
