@@ -15,6 +15,9 @@ def main():
     target = args.app / "src/data.json"
     existing = json.loads(target.read_text(encoding="utf-8"))
     reviewed = json.loads(args.snapshot.read_text(encoding="utf-8"))
+    # The app offers and validates other weeks from this schedule; without it, only the saved week is available.
+    if not reviewed.get("seasonSchedule"):
+        parser.error(f"{args.snapshot} has no season schedule; use a newer dashboard snapshot")
     reviewed.update(id=existing["id"], surface="dashboard", buildStatus="complete" if args.complete else "creating",
                     extensions={"nflLiveFeed": {"endpoint": "./live-week.json", "intervalMs": 60000}}, filters=[])
     target.write_text(json.dumps(reviewed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
