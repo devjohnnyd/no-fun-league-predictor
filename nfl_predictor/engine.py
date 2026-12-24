@@ -7,6 +7,7 @@ import numpy as np
 
 from .features import BASE_NAMES
 from .freshness import timestamp
+from .standings import eliminated_teams
 
 OUT = {"Out", "Doubtful", "Injured Reserve", "IR", "Suspension", "Inactive"}
 RESERVE = {"Injured Reserve", "IR"}
@@ -23,6 +24,7 @@ FAMILIES = {
     "special_teams": ["special_epa_diff", "starting_field_position_diff", "kicking_residual_diff"],
     "body_clock": ["body_clock_shift_diff", "timezone_crossings_diff", "eastward_shift_diff", "westward_shift_diff", "early_home_clock_diff", "late_home_clock_diff", "rest_adjusted_shift_diff"],
     "travel_weather": ["travel_km_diff", "consecutive_road_diff", "wind_depth_diff", "wind_kicking_diff", "wet_pass_diff"],
+    "elimination": ["eliminated_diff", "eliminated_weeks_diff"],
 }
 
 
@@ -86,7 +88,7 @@ class FeatureEngine:
         for row in dataset["injuries"]:
             self.injuries[(row["season"], row["week"], row["team"])].append({
                 "pid": row["gsis_id"], "position": row["position"], "status": row["report_status"]})
-        self._states, self._adjusted, self._kicking = {}, {}, {}
+        self._states, self._adjusted, self._kicking, self._eliminated = {}, {}, {}, {}
 
     @staticmethod
     def before(row, season, week):
@@ -199,6 +201,18 @@ class FeatureEngine:
                 result[team][label] = {"off": float(beta[1 + i]), "def": float(beta[1 + len(codes) + i])}
         self._adjusted[key] = result
         return result
+
+    def elimination_state(self, team, season, week):
+        """Whether the team is already out of the playoffs, and how many weeks it has started that way."""
+        def out(through):
+            key = season, through
+            if key not in self._eliminated:
+                self._eliminated[key] = eliminated_teams(self.schedule.values(), season, through)
+            return team in self._eliminated[key]
+        weeks = 0
+        while week - weeks >= 1 and out(week - weeks):
+            weeks += 1
+        return {"eliminated": weeks > 0, "weeks": weeks}
 
     def recent_roles(self, team, season, week):
         games = self.history(team, season, week)[-4:]
@@ -463,11 +477,15 @@ class FeatureEngine:
             "wind_kicking_diff": wind / 15 * difference(kicking.get(home), kicking.get(away)) if outdoor and wind is not None and kicking.get(home) is not None and kicking.get(away) is not None else None if outdoor else 0.,
             "wet_pass_diff": wet * passdiff if outdoor and wet is not None else None if outdoor else 0.,
         })
+        helim, aelim = self.elimination_state(home, season, week), self.elimination_state(away, season, week)
+        features["eliminated_diff"] = int(helim["eliminated"]) - int(aelim["eliminated"])
+        features["eliminated_weeks_diff"] = helim["weeks"] - aelim["weeks"]
         for feature, off, defense in [("play_action_matchup", "play_action", "def_pa_epa"), ("motion_matchup", "motion", "def_motion_pass_epa"), ("screen_matchup", "screen", "def_screen_pass_epa")]:
             features[feature] = hs[off] * aws[defense] - aws[off] * hs[defense] if all(v is not None for v in (hs[off], aws[off], hs[defense], aws[defense])) else None
         features["deep_pass_matchup"] = hs["deep_epa"] + aws["def_deep_epa"] - aws["deep_epa"] - hs["def_deep_epa"] if all(v is not None for v in (hs["deep_epa"], aws["def_deep_epa"], hs["def_deep_epa"], aws["deep_epa"])) else None
         return features, {"home_qb": hq, "away_qb": aq, "home_injuries": hi, "away_injuries": ai,
                           "home_state": hs, "away_state": aws, "home_adjusted": hr, "away_adjusted": ar,
                           "home_skill": hk, "away_skill": ak, "home_travel": htravel, "away_travel": atravel,
+                          "home_elimination": helim, "away_elimination": aelim,
                           "home_kicker": {"id": hkid, "residual": kicking.get(home)}, "away_kicker": {"id": akid, "residual": kicking.get(away)},
                           "weather": {"outdoor": outdoor, "temperature_f": temperature, "wind_mph": wind, "precip_probability": wet}}

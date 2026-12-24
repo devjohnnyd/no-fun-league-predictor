@@ -15,6 +15,7 @@ Features are home-minus-away differences unless specified. `engine.py` defines f
 | Special teams | Special EPA/play, starting field position, projected-kicker residual vs prior distance/wind/cold cells | Kicker projected from live depth or lagged historical identity. Cell/player shrinkage; nflfastR `fg_prob` is not kick make probability and is not used here. |
 | Body clock | Signed phase shift, zones crossed, east/west magnitude, hours before noon/after 8 p.m. on home clock, shift/scheduled rest | IANA dates handle DST/Phoenix; international differences wrap to ±12 hours. Noon/8 p.m. are modeling proxies, not biological thresholds. Actual arrival/itinerary/acclimation unknown. |
 | Travel/weather | City-to-venue great-circle km, consecutive road games, wind × air depth/kicker quality, precipitation × pass tendency | Neutral games need game-specific coordinates. Rain interaction computed but excluded from fitting until varying history exists. Retractable roof decisions require verification. |
+| Elimination | Home-minus-away flag for a team already out of the playoffs, and weeks started that way | Wins/losses from completed prior weeks only. A team is flagged only when winning out still cannot qualify it, ignoring tiebreakers, so the flag is certain but can trail official elimination. It measures elimination, not proof of tanking; clinched teams resting starters are not covered. |
 
 Missingness remains explicit. Numerical preprocessing uses training medians, missing indicators and training-only standardization; that fallback is not a measured healthy player/calm weather/average backup. Required current QB/weather/staff and previous-week coverage failures block release.
 
@@ -27,3 +28,14 @@ Reports retain accuracy/Brier/log loss, weekly metrics, calibration with Wilson 
 Independent Elo uses K=20, 55 home Elo points (zero neutral), .67 offseason carry, prior weeks only. Markets remove margin within paired book prices observed within ten minutes before exact issue. Untimed historical schedule moneylines cannot establish a fair forecast-time comparison.
 
 Live/shadow grading uses saved probabilities and pre-kickoff issue time. Comparisons match primary and candidate predictions on identical decisive games. Ties, pending and missing records stay separate. Promote families on sustained chronological/prospective evidence, not one favorable week or a flipped known loss.
+
+### Elimination evaluation (December 24, 2026)
+
+Baseline plus the elimination family against the baseline, both with the ridge penalty tuned on 2024 (60). Weeks 1–10 of 2026 have no eliminated teams, so they say nothing about it.
+
+| Season | Games | Brier change (negative is better) | Week-bootstrap 95% | Correct picks, baseline → with elimination |
+|---|---:|---:|---|---|
+| 2024 (penalty tuning) | 272 | −0.00096 | −0.00300 to +0.00053 | 184 → 183 |
+| 2025 (selection) | 271 | +0.00146 | −0.00067 to +0.00422 | 163 → 161 |
+
+In the 62 games of 2024–2025 with exactly one eliminated team, the baseline gave that team a 30.4% average chance and it won 25.8%. The direction fits the idea, but the sample is small and 2025 got slightly worse, so the family stays an experimental shadow and never changes the primary pick.
