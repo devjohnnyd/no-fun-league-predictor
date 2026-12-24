@@ -1,10 +1,12 @@
 import copy
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
-from nfl_predictor.line_tracking import LineTracker
+from nfl_predictor.line_tracking import OBSERVATION_COLUMNS, LineTracker, WeekHistory
 from nfl_predictor.sources import scoreboard_quotes
 
 
@@ -45,6 +47,34 @@ class LineTrackingTests(unittest.TestCase):
         self.assertEqual(latest["historyObservationCount"],3)
         self.assertEqual([row["observed_at"] for row in latest["history"]],["2026-11-16T13:00:00Z","2026-11-16T13:10:00Z"])
         self.assertEqual(latest["originalIssuedAt"],"2026-11-16T13:00:00Z")
+
+    def test_repeat_refreshes_read_only_new_rows(self):
+        for minute in range(10, 40):
+            self.observe(f"2026-11-16T13:{minute}:00Z")
+        read, original = [], WeekHistory.rows
+        with mock.patch.object(WeekHistory, "rows", lambda view, db, after: read.append(original(view, db, after)) or read[-1]):
+            latest = self.observe("2026-11-16T13:40:00Z")
+        self.assertEqual(sum(map(len, read)), 1)
+        self.assertEqual(latest["historyObservationCount"], 31)
+        restarted = LineTracker(self.store.path)
+        self.store, before = restarted, latest
+        self.assertEqual(self.observe("2026-11-16T13:40:00Z"), before)
+
+    def test_rows_imported_out_of_order_rebuild_the_first_line(self):
+        self.assertEqual(self.observe("2026-11-16T13:00:00Z")["firstObservedLine"], 42.5)
+        self.assertEqual(self.store.original_selections(2026)[0]["line"], 42.5)
+        earlier = {**self.store.export_rows()[0], "line": 40.5, "observed_at": "2026-11-16T12:30:00Z"}
+        self.store.import_rows([earlier])
+        latest = self.observe("2026-11-16T13:10:00Z")
+        self.assertEqual((latest["firstObservedLine"], latest["originalLine"], latest["historyObservationCount"]), (40.5, 40.5, 3))
+        self.assertEqual(self.store.original_selections(2026)[0]["line"], 40.5)
+
+    def test_season_selections_prefer_directional_then_analyzed_then_first(self):
+        base = {**dict.fromkeys(OBSERVATION_COLUMNS), "season": 2026, "week": 10, "home": "BAL", "away": "LAC", "book": "A", "book_id": "A"}
+        rows = [("1", 1, None), ("1", 2, "No lean"), ("1", 3, "Over"), ("1", 4, "Under"), ("2", 1, None), ("2", 2, "No lean"), ("2", 3, "No lean"), ("3", 1, None), ("3", 2, None)]
+        self.store.import_rows([{**base, "event": event, "line": float(hour), "observed_at": f"2026-11-16T0{hour}:00:00Z",
+                                 "analysis": json.dumps({"lean": lean}) if lean else None} for event, hour, lean in rows])
+        self.assertEqual([(r["event"], r["line"]) for r in self.store.original_selections(2026)], [("1", 3), ("2", 2), ("3", 1)])
 
     def test_final_result_uses_saved_line_and_does_not_capture_postgame_quotes(self):
         self.observe()
