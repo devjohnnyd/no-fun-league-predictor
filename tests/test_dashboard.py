@@ -54,6 +54,14 @@ class DashboardTests(unittest.TestCase):
                 feed.get()
         self.assertEqual(feed.cached["generatedAt"], self.manifest["retrieved_at"])
 
+    def test_forced_refresh_works_right_after_the_machine_starts(self):
+        feed = WeekFeed(2026, 10, self.metadata, [self.batch], ttl=30)
+        with patch("nfl_predictor.server.time.monotonic", return_value=5.), patch("nfl_predictor.server.fetch_week", return_value=self.manifest) as fetch:
+            feed.get()
+            feed.updated = 0
+            feed.get()
+        self.assertEqual(fetch.call_count, 2)
+
     def test_completed_game_without_scores_is_rejected(self):
         payload = {"events": [{"id": "1", "date": "2026-11-15T18:00Z", "competitions": [{
             "status": {"type": {"state": "post", "completed": True}}, "competitors": [

@@ -97,7 +97,7 @@ class WeekFeed:
 
     def get(self):
         with self.lock:
-            if self.cached is None or time.monotonic() - self.updated >= self.ttl:
+            if self.cached is None or not self.updated or time.monotonic() - self.updated >= self.ttl:
                 manifest = fetch_week(self.season, self.week)
                 actual = {str(g["event_id"]): (normalize_team(g["home"]), normalize_team(g["away"])) for g in manifest["games"]}
                 missing = self.expected_games.keys() - actual.keys()
