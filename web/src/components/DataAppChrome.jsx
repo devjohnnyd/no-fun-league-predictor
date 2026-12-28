@@ -205,7 +205,7 @@ function DataAppConvertItems({ getActionHref, options }) {
   ));
 }
 
-// This public page is for reading picks, so its owner asked for no Ask, Edit or Publish entry points.
+// This public page is for reading picks, so its owner asked for no menu, Ask, Edit or Publish entry points.
 const AUTHORING_ACTIONS = false;
 
 function DataAppPublishButton({ published, getActionHref, surface, disabled, open, onOpenChange, editing = false, onSave }) {
@@ -522,18 +522,18 @@ function DataAppOverflowMenu({
       contentClassName="dashboard-header-action-menu"
       trigger={<HeaderOverflowButton ref={triggerRef} />}
     >
-      {AUTHORING_ACTIONS && <Dropdown.Group className="dashboard-mobile-menu-group">
+      <Dropdown.Group className="dashboard-mobile-menu-group">
         <Dropdown.Label className="menu-group-label">Actions</Dropdown.Label>
-        {AUTHORING_ACTIONS && <MenuItem icon="chatBubble" className="dashboard-action-menu-item" onSelect={() => {
+        <MenuItem icon="chatBubble" className="dashboard-action-menu-item" onSelect={() => {
           requestAnimationFrame(() => onAsk?.());
-        }}>Ask ChatGPT</MenuItem>}
-        {AUTHORING_ACTIONS && canEdit && <MenuItem icon="edit" className="dashboard-action-menu-item" onSelect={onEdit}>
+        }}>Ask ChatGPT</MenuItem>
+        {canEdit && <MenuItem icon="edit" className="dashboard-action-menu-item" onSelect={onEdit}>
           Edit text and layout
         </MenuItem>}
-        {AUTHORING_ACTIONS && !published && <MenuItem icon="globe" className="dashboard-action-menu-item"
+        {!published && <MenuItem icon="globe" className="dashboard-action-menu-item"
           disabled={publishDisabled} onSelect={onPublish}>Publish</MenuItem>}
         <Dropdown.Separator className="menu-separator" />
-      </Dropdown.Group>}
+      </Dropdown.Group>
       {hasRefresh && <Dropdown.Group className="dashboard-mobile-menu-group">
         <Dropdown.Label className="menu-group-label">{refreshError ? refreshFailureMessage(refreshError) : "Refresh"}</Dropdown.Label>
         {refreshError?.status === "reauthentication_required" && <MenuItem icon="link" onSelect={reconnectData}>Connect data</MenuItem>}
@@ -582,9 +582,9 @@ function DataAppOverflowMenu({
       <select ref={nativeSelect} aria-label="More" onChange={nativeAction}
         onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
         <optgroup label="Actions">
-          {AUTHORING_ACTIONS && <option value="ask" aria-label="Ask ChatGPT">Ask ChatGPT</option>}
-          {AUTHORING_ACTIONS && canEdit && <option value="edit">Edit text and layout</option>}
-          {AUTHORING_ACTIONS && !published && <option value="publish" aria-label="Publish" disabled={publishDisabled}>Publish</option>}
+          <option value="ask" aria-label="Ask ChatGPT">Ask ChatGPT</option>
+          {canEdit && <option value="edit">Edit text and layout</option>}
+          {!published && <option value="publish" aria-label="Publish" disabled={publishDisabled}>Publish</option>}
           {canEdit && <option value="theme">Switch theme</option>}
           {published && <option value="copy-link">Copy link</option>}
           {published && onOpenHandoffSettings && <option value="handoff-settings">Open in ChatGPT settings</option>}
@@ -930,7 +930,7 @@ export function DataAppTopbar({
             disabled={saving || editingBlocked} onClick={onRestoreHidden}>Restore hidden ({hiddenCount})</button>}
         </div>}
         <div className="dashboard-topbar-actions">
-          {mode !== "edit" && <>
+          {AUTHORING_ACTIONS && mode !== "edit" && <>
           <DataAppOverflowMenu
             canEdit={canEdit && !editingBlocked}
             canSwitchTheme={canEdit}
@@ -955,7 +955,7 @@ export function DataAppTopbar({
             published={published}
             surface={surface}
           />
-          {AUTHORING_ACTIONS && canEdit && <span className="history-tooltip-trigger" data-delayed-tooltip>
+          {canEdit && <span className="history-tooltip-trigger" data-delayed-tooltip>
             <button type="button" className="dashboard-header-action-button dashboard-header-edit-button"
               aria-describedby={editTooltipId} aria-label="Edit text and layout" disabled={editingBlocked || saveStatus === "saving"} onClick={() => onModeChange?.("edit")}>
               <Icon name="edit" size={18} />
