@@ -140,6 +140,9 @@ class LineTrackingTests(unittest.TestCase):
         with mock.patch("nfl_predictor.line_tracking.json.dumps", slow_dumps):
             self.store.save_views()
         self.assertTrue(dumped)
+        saved = next(item for item in json.loads(self.store.views_path.read_text())["weeks"] if item["table"] == "observations")
+        game = saved["games"]["1"]
+        self.assertEqual((game["count"], list(game["first"]), list(game["last"]), len(game["changed"])), (1, ["A"], ["A"], 1))
         self.restart().load_views()
         restored = self.observe("2026-11-16T13:02:00Z")
         self.restart()
