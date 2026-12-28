@@ -3,7 +3,7 @@
 .nfl-view-nav a { flex:1; display:flex; align-items:center; justify-content:center; min-height:32px; padding:0 14px; box-sizing:border-box; border-radius:7px; color:var(--secondary); text-decoration:none; font-size:14px; white-space:nowrap; }
 .nfl-view-nav a:hover { color:var(--text); }
 .nfl-view-nav a[aria-current="page"] { background:var(--interaction-hover); color:var(--text); font-weight:600; }
-@media (max-width:620px) { .nfl-view-nav { display:flex; } .nfl-view-nav a { min-height:38px; } }
+@media (max-width:620px) { .nfl-view-nav { display:flex; } .nfl-view-nav a { flex:1 1 auto; min-height:38px; padding:0 8px; } }
 .nfl-performance-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
 .nfl-performance-heading h2 { margin:0 0 6px; font-size:24px; line-height:1.2; }
 .nfl-performance-heading p,.nfl-performance-note { font-size:13px; line-height:1.6; color:var(--secondary); }

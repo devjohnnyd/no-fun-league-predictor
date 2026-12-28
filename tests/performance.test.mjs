@@ -17,6 +17,10 @@ test("season rates use game counts rather than averaging weekly rates",()=>{
 test("navigation stays local in previews and uses the unlisted hosted routes in production",()=>{
   assert.equal(performanceHref("performance",{hostname:"localhost"}),"?page=performance&view=1&tab=dashboard");
   assert.equal(performanceHref("performance",{hostname:"johnnyd-ai-api.azurewebsites.net"}),"https://www.johnnyd.ai/nfl/performance/");
+  assert.equal(performanceHref("props",{hostname:"localhost",search:"?week=17"}),"?page=props&week=17&view=1&tab=dashboard");
+  assert.equal(performanceHref("props",{hostname:"johnnyd-ai-api.azurewebsites.net",search:"?week=17"}),"https://www.johnnyd.ai/nfl/props/?week=17");
+  assert.equal(performanceHref("games",{hostname:"johnnyd-ai-api.azurewebsites.net",search:"?page=props&week=17"}),"https://www.johnnyd.ai/nfl/?week=17");
+  assert.equal(performanceHref("games",{hostname:"localhost"}),"?view=1&tab=dashboard");
 });
 
 test("refresh rejects incomplete, wrong-season and duplicate performance evidence",()=>{

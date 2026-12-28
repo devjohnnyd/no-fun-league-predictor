@@ -10,8 +10,11 @@ export function combineWeeks(rows) {
 }
 
 export function performanceHref(view, location=window.location) {
-  if (location.hostname === "johnnyd-ai-api.azurewebsites.net") return `https://www.johnnyd.ai/nfl/${view === "performance" ? "performance/" : ""}`;
-  return view === "performance" ? "?page=performance&view=1&tab=dashboard" : "?view=1&tab=dashboard";
+  // Games and Props share a week, so switching between them keeps it.
+  const week = view === "performance" ? null : new URLSearchParams(location.search).get("week");
+  if (location.hostname === "johnnyd-ai-api.azurewebsites.net")
+    return `https://www.johnnyd.ai/nfl/${view === "games" ? "" : `${view}/`}${week ? `?week=${encodeURIComponent(week)}` : ""}`;
+  return `?${view === "games" ? "" : `page=${view}&`}${week ? `week=${encodeURIComponent(week)}&` : ""}view=1&tab=dashboard`;
 }
 
 export function validatePerformance(next, season) {

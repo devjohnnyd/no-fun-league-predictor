@@ -72,8 +72,8 @@ const price = value => value > 0 ? `+${value}` : String(value);
 const chanceText = value => `${Math.round(value * 100)}%`;
 const incentiveText = item => `${item.status === "confirmed" ? "Confirmed" : "Reported"} bonus: ${item.needed} more ${item.stat.replace("rec_", "receiving_").replace("rush_", "rushing_").replace("pass_", "passing_").replaceAll("_", " ")}${item.bonus ? ` for $${item.bonus.toLocaleString("en-US")}` : ""}`;
 
-function TopProps({ props }) {
-  if (!props) return null;
+function TopProps({ props, week }) {
+  if (!props) return <div className="nfl-empty"><strong>No props for {weekLabel(week)}</strong><p>Up to three are saved before kickoff, once the week's games have been analyzed and priced.</p></div>;
   const { wins, losses } = props.record;
   return <section className="nfl-props" aria-label="Top player props" data-reviewed-rows>
     <h2>Top props <small>Experimental{wins + losses ? ` · ${wins}–${losses}` : ""}</small></h2>
@@ -202,10 +202,11 @@ function BrochureCard({ rows, teams, onDetails }) {
 }
 
 export function DashboardContent() {
-  return new URL(window.location.href).searchParams.get("page") === "performance" ? <PerformanceContent /> : <MatchupsContent />;
+  const page = new URL(window.location.href).searchParams.get("page");
+  return page === "performance" ? <PerformanceContent /> : <MatchupsContent view={page === "props" ? "props" : "games"} />;
 }
 
-function MatchupsContent() {
+function MatchupsContent({ view }) {
   const { snapshot, queries, visible } = useDataApp();
   const [selected, setSelected] = useState(null);
   const [tick, setTick] = useState(Date.now());
@@ -227,22 +228,25 @@ function MatchupsContent() {
   const age = sourceAgeLabel(queries.matchups?.source?.executedAt || snapshot.generatedAt, tick);
   const stale = age.stale || snapshot.nflFeed?.status === "unavailable";
   const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
-  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard"><KickoffLoader title={`Loading ${weekLabel(requestedWeek)}`} error={snapshot.nflFeed?.error}><a href="?view=1&tab=dashboard">Return to the saved week</a></KickoffLoader></div>;
+  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard"><KickoffLoader title={`Loading ${weekLabel(requestedWeek)}`} error={snapshot.nflFeed?.error}><a href={view === "props" ? "?page=props&view=1&tab=dashboard" : "?view=1&tab=dashboard"}>Return to the saved week</a></KickoffLoader></div>;
   return <div className="nfl-dashboard">
     <div className="nfl-toolbar">
-      <NflViews active="games" />
+      <NflViews active={view} />
       <div className="nfl-toolbar-controls">
         <label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label>
-        {games.length > 1 && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "↓ Latest first" : "↑ Earliest first"}</Button>}
+        {view === "games" && games.length > 1 && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "↓ Latest first" : "↑ Earliest first"}</Button>}
         <Button className="nfl-tool nfl-tool-refresh" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" /><span>{busy ? "Refreshing…" : "Refresh"}</span></Button>
       </div>
     </div>
     <p className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{snapshot.period?.season} season · {stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</p>
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
+    {view === "props" ? <>
+      <TopProps props={queries.matchups?.props} week={snapshot.period?.week} />
+      <footer className="nfl-footer"><span>Prices: Bovada · Results: ESPN</span><span>Experimental estimates, never a guarantee.</span></footer>
+    </> : <>
     <Records rows={games} />
     <PlayoffRecord record={queries.matchups?.playoffRecord} />
-    <TopProps props={queries.matchups?.props} />
     {undecided && <Bracket bracket={queries.matchups?.bracket} />}
     <span id="nfl-matchups" className="nfl-section-anchor" aria-hidden="true" />
     <SortableRegion id="nfl:matchups" variant="freeform" authoredRevision={1} className="nfl-matchup-region">
@@ -255,6 +259,7 @@ function MatchupsContent() {
     {job.automation && <details className="nfl-automation"><summary>Automatic preparation · {job.automation.enabled ? "On" : "Off"}</summary><p>{job.automation.cadence}</p>{job.automation.nextCheckAt && <p>Next due: Week {job.automation.nextWeek} · {new Date(job.automation.nextCheckAt).toLocaleString("en-US", {timeZone:"America/New_York"})} ET</p>}<p>Opening the current week rechecks injuries, quarterbacks, coaches and weather when the last check is over two hours old, reusing the day's fitted model. Full statistics refits run daily (up to six scheduled and four manual per UTC day). Blocked pregame checks retry every ten minutes until their window closes.</p>{job.automation.error && <p role="status">{job.automation.error}</p>}{job.automation.recent?.[0]?.message && <p>Last scheduled attempt: Week {job.automation.recent[0].week} · {job.automation.recent[0].message}</p>}</details>}
     <BackgroundLines collection={job.marketCollection} week={snapshot.period?.week} />
     <footer className="nfl-footer"><span>Team logos: NFL.com · Scores: ESPN</span><span>Preliminary picks require a final lineup check.</span></footer>
+    </>}
     <Dialog className="nfl-game-dialog" open={Boolean(selectedRow)} onClose={() => setSelected(null)} title={selectedRow ? `${selectedRow.awayName} at ${selectedRow.homeName}` : "Game details"}><Detail row={selectedRow} latest={selectedRow?.state === "pre" && job.week === snapshot.period?.week ? job.inputs?.find(input => input.eventId === selectedRow?.eventId) : null} now={tick} onClose={() => setSelected(null)} /></Dialog>
   </div>;
 }

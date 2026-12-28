@@ -10,7 +10,7 @@ const time = (value,precision) => !value ? "Not recorded" : precision === "date"
 const outcome = row => row.status === "final" ? row.correct ? "Won" : "Lost" : statusNames[row.status];
 
 export function NflViews({active}) {
-  return <nav className="nfl-view-nav" aria-label="NFL views">{[["games","Games"],["performance","Season performance"]].map(([view,label])=><a key={view} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
+  return <nav className="nfl-view-nav" aria-label="NFL views">{[["games","Games"],["performance","Season performance"],["props","Props"]].map(([view,label])=><a key={view} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
 }
 
 function Chart({id,title,queryId,rows,spec,description}) {
