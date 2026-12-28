@@ -67,6 +67,24 @@ function Records({ rows }) {
   </div>)}</div>;
 }
 
+const price = value => value > 0 ? `+${value}` : String(value);
+const chanceText = value => `${Math.round(value * 100)}%`;
+const incentiveText = item => `${item.status === "confirmed" ? "Confirmed" : "Reported"} bonus: ${item.needed} more ${item.stat.replace("rec_", "receiving_").replace("rush_", "rushing_").replace("pass_", "passing_").replaceAll("_", " ")}${item.bonus ? ` for $${item.bonus.toLocaleString("en-US")}` : ""}`;
+
+function TopProps({ props }) {
+  if (!props) return null;
+  const { wins, losses } = props.record;
+  return <section className="nfl-props" aria-label="Top player props" data-reviewed-rows>
+    <h2>Top props <small>Experimental{wins + losses ? ` · ${wins}–${losses}` : ""}</small></h2>
+    {props.picks.length ? <ol>{props.picks.map(pick => <li key={`${pick.player}:${pick.bet}`}>
+      <div className="nfl-prop-bet"><strong>{pick.player} {pick.bet}</strong><span className={`nfl-mark is-${pick.result.toLowerCase().replace(" ", "-")}`}>{pick.result}</span></div>
+      <div className="nfl-prop-odds">{pick.team} vs {pick.opponent} · {price(pick.price)} {pick.book} · Our chance <b>{chanceText(pick.chanceWithoutIncentive)}</b> · Odds imply {chanceText(pick.implied)}</div>
+      <p>{pick.reason}</p>
+      {pick.incentives.map(item => <p key={item.stat}><a href={item.url} target="_blank" rel="noreferrer">{incentiveText(item)}</a>{item.published ? ` (${item.published})` : ""}. With it: {chanceText(pick.chance)}.</p>)}
+    </li>)}</ol> : <p>No props qualify right now.</p>}
+  </section>;
+}
+
 function BackgroundLines({ collection, week }) {
   if (!collection) return null;
   const current = collection.weeks?.find(item => item.week === week);
@@ -186,6 +204,7 @@ function MatchupsContent() {
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
     <Records rows={games} />
+    <TopProps props={queries.matchups?.props} />
     <span id="nfl-matchups" className="nfl-section-anchor" aria-hidden="true" />
     <SortableRegion id="nfl:matchups" variant="freeform" authoredRevision={1} className="nfl-matchup-region">
       <SortableItem id="weekly-games" label="Weekly matchups" kind="custom"><DataComponent id="weekly-games" queryId="matchups" title="Games" kind="custom" variant="plain" sourceRows={games} displayRows={games} description="In kickoff order. Each mark grades the first saved pregame pick." className="nfl-grid-evidence">

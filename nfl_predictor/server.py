@@ -66,14 +66,14 @@ def fetch_week(season, week):
 
 
 class WeekFeed:
-    def __init__(self, season, week, metadata, batches, dataset=None, ttl=30, card=None, line_tracker=None, locks=None, inputs=None):
+    def __init__(self, season, week, metadata, batches, dataset=None, ttl=30, card=None, line_tracker=None, locks=None, inputs=None, props=None):
         if not 2022 <= season <= datetime.now(timezone.utc).year + 1 or not 1 <= week <= 18:
             raise ValueError("Invalid NFL season/week")
         self.season, self.week = season, week
         self.metadata, self.batches, self.dataset = metadata, batches, dataset
         self.card = card
         self.line_tracker = line_tracker
-        self.locks, self.inputs = locks, inputs
+        self.locks, self.inputs, self.props = locks, inputs, props
         self.strict_slate = dataset is not None
         if dataset is not None:
             self.expected_games = {str(g["espn"]): (g["home_team"], g["away_team"])
@@ -103,6 +103,8 @@ class WeekFeed:
                 result = week_payload(manifest, self.metadata, self.batches, self.dataset, self.card)
                 if self.line_tracker:
                     result = self.line_tracker.enrich(result, manifest, self.batches)
+                if self.props:
+                    result["queries"]["matchups"]["props"] = self.weekly_props(manifest)
                 # Forecast-only feeds may initially omit an unforecasted game.
                 # Allow growth when it returns, while protecting all seen games.
                 # The browser independently checks its full reviewed slate.
@@ -111,6 +113,19 @@ class WeekFeed:
             cached = self.cached
         # Locks are read per request so a new lock appears without refetching scores.
         return self.locks.enrich(cached, self.inputs() if self.inputs else None) if self.locks else cached
+
+
+    def weekly_props(self, manifest):
+        """Props never block scores: a grading failure keeps the saved list and is retried on the next refresh."""
+        try:
+            self.props.settle(self.season, self.week, manifest["games"])
+        except Exception:
+            log.exception("Prop grading failed")
+        try:
+            return self.props.view(self.season, self.week)
+        except Exception:
+            log.exception("Prop list unavailable")
+            return None
 
 
 class SeasonFeeds:
@@ -127,6 +142,8 @@ class SeasonFeeds:
         self.state_dir = Path(state_dir)
         self.line_tracker = LineTracker(self.state_dir / "lines.sqlite3")
         self.locks = PickLocks(self.state_dir / "locks.sqlite3")
+        from .props import PropService
+        self.props = PropService(self.state_dir)
         # Reload immutable revisions from earlier local refresh sessions.
         latest_dataset = None
         for path in sorted((self.state_dir / "refreshes").glob("*/release/forecast.json")):
@@ -165,7 +182,7 @@ class SeasonFeeds:
                 card_path = self.card_path if week == self.week and self.card_path else card_directory / f"{self.season}-week{week}.json"
                 card = read_json(card_path) if card_path.is_file() else None
                 result = WeekFeed(self.season, week, self.metadata, self.batches, self.dataset, card=card, line_tracker=self.line_tracker,
-                                  locks=self.locks, inputs=lambda week=week: self.latest_inputs(week))
+                                  locks=self.locks, inputs=lambda week=week: self.latest_inputs(week), props=self.props.book)
                 result.card_path = card_path if card else None
                 self.feeds[week] = result
             return self.feeds[week]
@@ -202,6 +219,15 @@ class SeasonFeeds:
         if self.refresh.cached_models(week, now) is None:
             return None
         return self.refresh.start(week, mode="context")
+
+    def refresh_props(self, week):
+        """New prop list from the latest released forecasts; started games keep their earlier picks."""
+        with self.lock:
+            dataset, batches = self.dataset, list(self.batches)
+        batch = self.props.refresh(self.season, week, dataset, batches, fetch_week(self.season, week)["games"])
+        if batch:
+            self.feed(week).updated = 0
+        return batch
 
     def install(self, dataset, batch, path):
         source = {"label":Path(path).relative_to(self.state_dir).as_posix(),"sha256":sha256(path)}

@@ -27,6 +27,9 @@ def sync(destination, ledger):
     }
     for path in (ROOT / "nfl_predictor").glob("*.py"):
         files["engine/nfl_predictor/" + path.name] = path.relative_to(ROOT)
+    for folder in ("data/models", "data/incentives"):
+        for path in (ROOT / folder).glob("*.json"):
+            files[f"engine/{folder}/{path.name}"] = path.relative_to(ROOT)
     for path in (ROOT / "data/cards").glob("*.json"):
         files["cards/" + path.name] = path.relative_to(ROOT)
     for path in (ROOT / "assets/team-logos").iterdir():

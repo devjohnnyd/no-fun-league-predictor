@@ -159,3 +159,13 @@
 .nfl-records span,.nfl-records small { font-size:13px; color:var(--secondary); }
 .nfl-records strong { font-size:26px; font-variant-numeric:tabular-nums; line-height:1.2; }
 @media (max-width:620px) { .nfl-details-link { min-height:44px; } .nfl-game { padding:8px 14px 12px; } }
+.nfl-props { margin-bottom:20px; padding:12px 16px; border:1px solid var(--border); border-radius:12px; font-size:13px; }
+.nfl-props h2 { margin:0; font-size:16px; }
+.nfl-props h2 small { color:var(--secondary); font-size:13px; font-weight:400; }
+.nfl-props ol { list-style:none; margin:0; padding:0; }
+.nfl-props li { padding:10px 0; border-top:1px solid var(--border); }
+.nfl-props li:first-child { border-top:0; }
+.nfl-props li:last-child { padding-bottom:0; }
+.nfl-prop-bet { display:flex; justify-content:space-between; gap:12px; font-size:15px; }
+.nfl-prop-odds,.nfl-props p { margin:3px 0 0; color:var(--secondary); line-height:1.45; }
+.nfl-prop-odds b { color:var(--text); }

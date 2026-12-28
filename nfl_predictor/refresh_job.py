@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import json
+import logging
 import threading
 import uuid
 
@@ -11,6 +12,8 @@ from .storage import read_json, sha256, write_new
 MANUAL_DAILY_RUNS = 4
 SCHEDULED_DAILY_RUNS = 6
 SCORE_MODELS_VERSION = 2
+
+log = logging.getLogger(__name__)
 
 
 def projected_qbs(prepared_game):
@@ -160,6 +163,13 @@ class AnalysisRefresh:
                            releasedGames=len(batch["forecast"]), blockedGames=len(batch["blocked"]),
                            blockedEvents=sorted(str(game["event_id"]) for game in batch["blocked"]),
                            completedAt=datetime.now(timezone.utc).isoformat())
+            if hasattr(self.manager, "refresh_props"):
+                self.status.update(message="Checking player props…")
+                try:
+                    self.manager.refresh_props(week)
+                except Exception:
+                    # Props are an extra; saved game forecasts must not be reported as failed because of them.
+                    log.exception("Prop refresh failed")
         except Exception as error:
             outcome = dict(state="blocked", message=str(error), completedAt=datetime.now(timezone.utc).isoformat())
         finally:

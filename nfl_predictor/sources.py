@@ -113,6 +113,8 @@ def games_from_scoreboard(payload):
         games.append({"event_id": str(event["id"]), "kickoff": event["date"],
                       "week": int(event.get("week", payload.get("week", {})).get("number", 0)),
                       "home": home["team"]["abbreviation"], "away": away["team"]["abbreviation"],
+                      "home_name": home["team"].get("displayName"), "away_name": away["team"].get("displayName"),
+                      "neutral": bool(competition.get("neutralSite")),
                       "home_id": str(home["team"]["id"]), "away_id": str(away["team"]["id"]),
                       "home_score": int(home.get("score", 0)) if status.get("completed") else None,
                       "away_score": int(away.get("score", 0)) if status.get("completed") else None,

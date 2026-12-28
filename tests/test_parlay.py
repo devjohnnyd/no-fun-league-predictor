@@ -1,6 +1,6 @@
 import unittest
 
-from nfl_predictor.parlay import propositions, review, settle
+from nfl_predictor.parlay import propositions, review, review_feed, settle
 
 SPREAD = {"kind": "spread", "numbers": [1, 2], "favorite": "BAL", "underdog": "CLE", "home": "BAL", "line": 3}
 ROAD = {"kind": "spread", "numbers": [3, 4], "favorite": "HOU", "underdog": "PHI", "home": "PHI", "line": 7}
@@ -16,6 +16,14 @@ class ParlayTests(unittest.TestCase):
     def setUp(self):
         self.games = [game("1", "BAL", "CLE", 23, 20), game("2", "PHI", "HOU", 13, 17)]
         self.card = {"rows": [SPREAD, ROAD, TOTAL], "ties_lose": True, "minimum_picks": 1}
+
+    def test_reads_a_saved_week_feed_and_rejects_another_week(self):
+        rows = [{"eventId": g["event_id"], "homeCode": g["home"], "awayCode": g["away"], "kickoff": g["kickoff"], "state": "post",
+                 "homeScore": g["home_score"], "awayScore": g["away_score"]} for g in self.games]
+        feed = {"period": {"season": 2026, "week": 16}, "queries": {"matchups": {"rows": rows}}}
+        self.assertEqual(review_feed({**self.card, "season": 2026, "week": 16, "picks": [1]}, feed)["status"], "Lost")
+        with self.assertRaisesRegex(ValueError, "different season or week"):
+            review_feed({**self.card, "season": 2026, "week": 17}, feed)
 
     def results(self, **changes):
         return {r["number"]: r["result"] for r in review({**self.card, "picks": [1, 2, 3, 4, 5, 6], **changes}, self.games, {})["picks"]}
