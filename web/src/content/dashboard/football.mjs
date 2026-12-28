@@ -1,6 +1,7 @@
-/** Every game, earliest kickoff first. Status never moves a game. */
-export function orderedGames(rows) {
-  return [...rows].sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.eventId.localeCompare(b.eventId));
+/** Every game by kickoff, earliest first or exactly reversed. Status never moves a game. */
+export function orderedGames(rows, latestFirst = false) {
+  const games = [...rows].sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.eventId.localeCompare(b.eventId));
+  return latestFirst ? games.reverse() : games;
 }
 export function spreadLabel(row, homeLine, side = "Home") {
   if (homeLine == null) return "Line unavailable";

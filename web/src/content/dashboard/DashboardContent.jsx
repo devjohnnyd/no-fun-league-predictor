@@ -212,7 +212,15 @@ function MatchupsContent() {
   useEffect(() => { const timer = setInterval(() => setTick(Date.now()), 15000); return () => clearInterval(timer); }, []);
   const all = queries.matchups?.rows || [];
   const brochure = queries.brochure?.rows || [];
-  const games = useMemo(() => orderedGames(all), [all]);
+  const [latestFirst, setLatestFirst] = useState(() => new URL(window.location.href).searchParams.get("order") === "latest");
+  const changeOrder = () => {
+    // Kept in the address so the choice survives changing weeks.
+    const url = new URL(window.location.href);
+    if (latestFirst) url.searchParams.delete("order"); else url.searchParams.set("order", "latest");
+    window.history.replaceState(window.history.state, "", url);
+    setLatestFirst(!latestFirst);
+  };
+  const games = useMemo(() => orderedGames(all, latestFirst), [all, latestFirst]);
   const undecided = games.length > 0 && games.every(isUndecided);
   const selectedRow = selected ? all.find(row => row.eventId === selected.eventId) || selected : null;
   const age = sourceAgeLabel(queries.matchups?.source?.executedAt || snapshot.generatedAt, tick);
@@ -220,8 +228,15 @@ function MatchupsContent() {
   const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
   if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard nfl-empty" role="status"><strong>Loading {weekLabel(requestedWeek)}…</strong><p>{snapshot.nflFeed?.error || "Checking the complete schedule and available data."}</p><a href="?view=1&tab=dashboard">Return to the saved week</a></div>;
   return <div className="nfl-dashboard">
-    <NflViews active="games" />
-    <div className="nfl-week-toolbar"><div className="nfl-week-label"><span className="nfl-season">{snapshot.period?.season} NFL season</span><label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label></div><div className="nfl-feed-controls"><span className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</span><Button className="nfl-refresh-button" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" />{busy ? "Refreshing…" : "Refresh data & analysis"}</Button></div></div>
+    <div className="nfl-toolbar">
+      <NflViews active="games" />
+      <div className="nfl-toolbar-controls">
+        <label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label>
+        {games.length > 1 && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "↓ Latest first" : "↑ Earliest first"}</Button>}
+        <Button className="nfl-tool nfl-tool-refresh" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" /><span>{busy ? "Refreshing…" : "Refresh"}</span></Button>
+      </div>
+    </div>
+    <p className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{snapshot.period?.season} season · {stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</p>
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
     <Records rows={games} />
@@ -230,7 +245,7 @@ function MatchupsContent() {
     {undecided && <Bracket bracket={queries.matchups?.bracket} />}
     <span id="nfl-matchups" className="nfl-section-anchor" aria-hidden="true" />
     <SortableRegion id="nfl:matchups" variant="freeform" authoredRevision={1} className="nfl-matchup-region">
-      <SortableItem id="weekly-games" label="Weekly matchups" kind="custom"><DataComponent id="weekly-games" queryId="matchups" title="Games" kind="custom" variant="plain" sourceRows={games} displayRows={games} description="In kickoff order. Each mark grades the first saved pregame pick." className="nfl-grid-evidence">
+      <SortableItem id="weekly-games" label="Weekly matchups" kind="custom"><DataComponent id="weekly-games" queryId="matchups" title="Games" kind="custom" variant="plain" sourceRows={games} displayRows={games} description="Sorted by kickoff time. Each mark grades the first saved pregame pick." className="nfl-grid-evidence">
         <div className="nfl-game-grid">{games.map(row => <GameCard key={row.eventId} row={row} onDetails={setSelected} />)}</div>
       </DataComponent></SortableItem>
     </SortableRegion>

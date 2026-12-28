@@ -8,7 +8,7 @@ An auditable NFL tracker and probability model owned by [devjohnnyd](https://git
 - Original Week 10 picks: **9–3 (75%)**, Brier **0.191743**, with Monday pending. Twelve completed picks are a small sample.
 - Fresh Monday preliminary forecast: **BAL 66.7%** vs LAC, issued **13:14 UTC November 16**. The original Tuesday forecast stays unchanged. Official final inactive lists were not yet available.
 - Shared historical/live feature builder, independent Elo and timestamp-aligned market comparisons, scenarios, chronological feature-family tests and immutable experimental forecasts.
-- Every game of the week in kickoff order, with live/final scores, three saved picks and one result mark each. Score refresh never regenerates picks. See [cards](docs/weekly-cards.md).
+- Every game of the week in kickoff order (or reversed), with live/final scores, three saved picks and one result mark each. Score refresh never regenerates picks. See [cards](docs/weekly-cards.md).
 - Experimental [top props](docs/props.md) and [playoff rounds with bracket chances](docs/playoffs.md).
 - [Three weekly brochure totals](docs/weekly-cards.md), chosen by the user, with a separate experimental total-points model and historical/result tracking. Week 10 printed lines are 42.5, 43.5 and 47.5; those games were already final when supplied, so no O/U picks are backfilled.
 

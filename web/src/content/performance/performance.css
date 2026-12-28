@@ -1,7 +1,9 @@
 .nfl-performance { color:var(--text); }
-.nfl-view-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 24px; }
-.nfl-view-nav a { color:inherit; text-decoration:none; padding:10px 14px; min-height:40px; box-sizing:border-box; border:1px solid var(--border); border-radius:9px; font-size:13px; }
-.nfl-view-nav a[aria-current="page"] { background:var(--interaction-hover); font-weight:650; }
+.nfl-view-nav { display:inline-flex; gap:2px; margin:0 0 20px; padding:3px; box-sizing:border-box; border:1px solid var(--border); border-radius:10px; }
+.nfl-view-nav a { flex:1; display:flex; align-items:center; justify-content:center; min-height:32px; padding:0 14px; box-sizing:border-box; border-radius:7px; color:var(--secondary); text-decoration:none; font-size:14px; white-space:nowrap; }
+.nfl-view-nav a:hover { color:var(--text); }
+.nfl-view-nav a[aria-current="page"] { background:var(--interaction-hover); color:var(--text); font-weight:600; }
+@media (max-width:620px) { .nfl-view-nav { display:flex; } .nfl-view-nav a { min-height:38px; } }
 .nfl-performance-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
 .nfl-performance-heading h2 { margin:0 0 6px; font-size:24px; line-height:1.2; }
 .nfl-performance-heading p,.nfl-performance-note { font-size:13px; line-height:1.6; color:var(--secondary); }

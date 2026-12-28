@@ -41,6 +41,13 @@ test("games stay in kickoff order whatever their status", () => {
   assert.equal(rows[0].eventId, "1");
 });
 
+test("the reverse order is the exact opposite and leaves the source rows alone", () => {
+  const tied = [...rows, {...rows[0], eventId:"1b"}];
+  assert.deepEqual(orderedGames(tied, true), orderedGames(tied).reverse());
+  assert.deepEqual(orderedGames(rows, true).map(row => row.eventId), ["2", "1", "3"]);
+  assert.equal(rows[0].eventId, "1");
+});
+
 const graded = {
   eventId:"9", state:"post", kickoff:"2026-12-27T18:00Z", homeCode:"BAL", awayCode:"CLE", pick:"CLE", pickProbability:.52, homeProbability:.48,
   originalPick:"BAL", originalHomeProbability:.594, originalCorrect:true,
