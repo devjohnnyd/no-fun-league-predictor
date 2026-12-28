@@ -26,7 +26,7 @@ const settled = (row, market, outcome) => market?.correct === true ? "Won" : mar
  * The three picks a card shows. Each is the pick that counts toward the record; when a later
  * pregame revision disagrees before kickoff, `now` names it instead of silently replacing the graded pick.
  */
-/** No over/under method beat a coin flip on held-out seasons (docs/totals-evaluation.md), so cards show the line without a side. */
+/** No over/under method beat a coin flip on held-out seasons (docs/totals-evaluation.md), so cards leave them out. Details still has the line. */
 export const SHOW_TOTAL_PICKS = false;
 
 export function cardPicks(row, showTotals = SHOW_TOTAL_PICKS) {
@@ -39,11 +39,7 @@ export function cardPicks(row, showTotals = SHOW_TOTAL_PICKS) {
   const markets = [["spread", "Spread", row.marketSpread, ["home_cover_probability", "away_cover_probability"], (line, lean) => spreadLabel(row, line, lean)],
     ["total", "Total", row.marketTotal, ["over_probability", "under_probability"], (line, lean) => `${lean} ${line}`]];
   for (const [kind, label, market, chances, describe] of markets) {
-    if (kind === "total" && !showTotals) {
-      const line = market?.latestLine ?? market?.originalLine;
-      picks.push({ kind, label: "Over/under", text: line == null ? null : String(line), chance: null, status: "Line only", now: null });
-      continue;
-    }
+    if (kind === "total" && !showTotals) continue;
     const pick = market?.originalPick, latest = market?.analysis;
     const chosen = pick && pick.lean !== "Even";
     picks.push({ kind, label, text: chosen ? describe(market.originalLine, pick.lean) : null,

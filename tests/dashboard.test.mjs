@@ -68,10 +68,8 @@ test("a later pregame revision is named without replacing the graded pick", () =
   assert.equal(cardPicks({...upcoming, state:"unknown"})[0].status, "Not graded");
   assert.equal(cardPicks({...graded, tied:true, originalCorrect:null})[0].status, "Tie");
 });
-test("over/unders show the line with no side, chance, grade or record", () => {
-  const total = cardPicks(graded)[2];
-  assert.deepEqual([total.text, total.chance, total.status, total.now], ["41", null, "Line only", null]);
-  assert.equal(cardPicks({...graded, marketTotal:null})[2].text, null);
+test("over/unders stay off the cards and out of the records", () => {
+  assert.deepEqual(cardPicks(graded).map(pick => pick.kind), ["winner", "spread"]);
   assert.deepEqual(pickRecords([graded]).map(record => record.kind), ["winner", "spread"]);
   assert.deepEqual(cardPicks(graded).slice(0, 2), cardPicks(graded, true).slice(0, 2));
 });
