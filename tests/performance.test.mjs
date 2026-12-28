@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {combineWeeks,nextViewUrl,nextWeekUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
+import {choiceLabel,combineWeeks,nextViewUrl,nextWeekUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
 
 test("season rates use game counts rather than averaging weekly rates",()=>{
   const metrics = combineWeeks([{wins:1,losses:0,decided:1,probabilityGames:1,brier:.04,logLoss:.2},{wins:1,losses:8,decided:9,probabilityGames:9,brier:.5,logLoss:1.2}]);
@@ -30,6 +30,10 @@ test("refresh rejects incomplete, wrong-season and duplicate performance evidenc
   queries["performance-weeks"].rows = kinds.flatMap(kind=>Array.from({length:18},(_,index)=>({kind,week:index+1,...combineWeeks([])})));
   const value = {season:2026,generatedAt:"2026-11-16T20:00:00Z",queries};
   validatePerformance(value,2026);
+  const spread = {...value,queries:{...queries,"performance-summary":{...queries["performance-summary"],rows:[...queries["performance-summary"].rows,{kind:"spread",...combineWeeks([])}]}}};
+  assert.throws(()=>validatePerformance(spread,2026),/Weekly/);
+  spread.queries["performance-weeks"] = {...queries["performance-weeks"],rows:[...queries["performance-weeks"].rows,...Array.from({length:18},(_,index)=>({kind:"spread",week:index+1,...combineWeeks([])}))]};
+  validatePerformance(spread,2026);
   assert.throws(()=>validatePerformance(value,2025));
   assert.throws(()=>validatePerformance({...value,queries:{}},2026));
   const pick = {selectionId:"one",season:2026,week:10,eventId:"1",home:"BAL",away:"LAC",kind:"winner",status:"final",probability:.7};
@@ -40,6 +44,14 @@ test("refresh rejects incomplete, wrong-season and duplicate performance evidenc
   queries["performance-picks"].rows = [];
   queries["performance-summary"].rows[0].recorded=1;
   assert.throws(()=>validatePerformance(value,2026));
+});
+
+test("spread choices read from the picked team's side",()=>{
+  const row = {kind:"spread",home:"DET",away:"NYG",line:-5.5};
+  assert.deepEqual([{...row,pick:"DET"},{...row,pick:"NYG"},{...row,pick:"NYG",line:0},{...row,pick:"Even"},{...row,pick:null}].map(choiceLabel),
+    ["DET -5.5","NYG +5.5","NYG PK","Even","No saved pick"]);
+  assert.equal(choiceLabel({kind:"market",pick:"Over",line:42.5}),"Over 42.5");
+  assert.equal(choiceLabel({kind:"winner",pick:"DET",line:null}),"DET");
 });
 
 test("switching tabs in place keeps the week, order and other settings",()=>{

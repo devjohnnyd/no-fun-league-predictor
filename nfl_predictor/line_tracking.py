@@ -19,6 +19,7 @@ from .totals import line_analysis, spread_analysis, total_forecasts
 log = logging.getLogger(__name__)
 VIEWS_VERSION = 1
 MARKET_TABLES = {"total": "observations", "spread": "spread_observations"}
+MARKET_SIDES = {"total": ("Over", "Under"), "spread": ("Home", "Away")}
 OBSERVATION_COLUMNS = "season week event home away book book_id line observed_at url source_sha256 analysis forecast_issued_at".split()
 
 
@@ -176,8 +177,8 @@ class LineTracker:
                     weeks.append({"table": table, "season": season, "week": week, "through": view.through, "marker": self.marker(db, table, view.through),
                                   "games": {event: game.dump() for event, game in view.games.items()}})
             with self.selection_lock:
-                for season, (through, best) in self.selections.items():
-                    selections.append({"season": season, "through": through, "marker": self.marker(db, "observations", through), "best": [[*key, *value] for key, value in best.items()]})
+                for (table, season), (through, best) in self.selections.items():
+                    selections.append({"table": table, "season": season, "through": through, "marker": self.marker(db, table, through), "best": [[*key, *value] for key, value in best.items()]})
             text = json.dumps({"version": VIEWS_VERSION, "weeks": weeks, "selections": selections}, separators=(",", ":"))
         # Two servers overlap briefly during a deployment, so each writes its own file and then swaps it in whole.
         handle, name = tempfile.mkstemp(dir=self.path.parent, prefix=self.views_path.name)
@@ -207,9 +208,10 @@ class LineTracker:
                 with self.lock:
                     self.histories.setdefault(key, view)
             for item in saved["selections"]:
-                if self.marker(db, "observations", item["through"]) == item["marker"]:
+                table = item.get("table", "observations")  # Files saved before spreads were included name no table.
+                if table in MARKET_TABLES.values() and self.marker(db, table, item["through"]) == item["marker"]:
                     with self.selection_lock:
-                        self.selections.setdefault(item["season"], (item["through"], {(week, event): (tuple(order), row) for week, event, order, row in item["best"]}))
+                        self.selections.setdefault((table, item["season"]), (item["through"], {(week, event): (tuple(order), row) for week, event, order, row in item["best"]}))
         self.saved_at = time.monotonic()
 
     def prepare(self, season, week):
@@ -217,7 +219,7 @@ class LineTracker:
             self.load_views()
         except Exception:
             log.exception("Saved line views are unusable; reading the ledger instead")
-        if season not in self.selections or any(self.history(table, season, week).through is None for table in MARKET_TABLES.values()):
+        if any((table, season) not in self.selections or self.history(table, season, week).through is None for table in MARKET_TABLES.values()):
             self.copy_locally()
 
     def maintain(self, season, weeks, every=900):
@@ -260,23 +262,24 @@ class LineTracker:
             spreads = [dict(row, market="spread") for row in db.execute("SELECT * FROM spread_observations ORDER BY season, week, event, book_id, observed_at")]
             return totals + spreads
 
-    def original_selections(self, season):
+    def original_selections(self, season, market="total"):
         """The first directional pick per game, else its first analyzed quote, else its first quote."""
+        table, sides = MARKET_TABLES[market], MARKET_SIDES[market]
         with self.selection_lock:
-            through, best = self.selections.get(season, (0, {}))
+            through, best = self.selections.get((table, season), (0, {}))
             for connect in ((self.connect_copy, self.connect) if not through and self.copy_directory else (self.connect,)):
                 with closing(connect()) as db:
-                    for row in db.execute("SELECT rowid AS rowid, * FROM observations WHERE rowid>? AND +season=?", (through, season)):
+                    for row in db.execute(f"SELECT rowid AS rowid, * FROM {table} WHERE rowid>? AND +season=?", (through, season)):
                         through = max(through, row["rowid"])
                         key = row["week"], row["event"]
                         analysis = json.loads(row["analysis"]) if row["analysis"] else None
-                        rank = 0 if analysis and analysis.get("lean") in {"Over", "Under"} else 1 if analysis else 2
+                        rank = 0 if analysis and analysis.get("lean") in sides else 1 if analysis else 2
                         order = rank, row["observed_at"], row["book_id"]
                         if key not in best or order < best[key][0]:
                             item = dict(row)
                             del item["rowid"]
                             best[key] = order, item
-            self.selections[season] = through, best
+            self.selections[table, season] = through, best
             return [dict(best[key][1]) for key in sorted(best)]
 
     def import_rows(self, rows):
@@ -288,8 +291,8 @@ class LineTracker:
     def enrich(self, payload, manifest, batches, now=None):
         now = now or datetime.now(timezone.utc)
         markets = (
-            ("total", "marketTotal", "totalProjection", "total_projection", line_analysis, ("Over", "Under")),
-            ("spread", "marketSpread", "spreadProjection", "spread_projection", spread_analysis, ("Home", "Away")),
+            ("total", "marketTotal", "totalProjection", "total_projection", line_analysis, MARKET_SIDES["total"]),
+            ("spread", "marketSpread", "spreadProjection", "spread_projection", spread_analysis, MARKET_SIDES["spread"]),
         )
         games = {str(game["event_id"]): game for game in manifest["games"]}
         observed = manifest["retrieved_at"]

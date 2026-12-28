@@ -1,5 +1,14 @@
-export const pickKinds = {winner:"Game winners",market:"Over/unders","printed-model":"Printed card: model's picks","printed-user":"Printed card: your picks"};
+export const pickKinds = {winner:"Game winners",spread:"Point spreads",market:"Over/unders","printed-model":"Printed card: model's picks","printed-user":"Printed card: your picks"};
 export const statusNames = {final:"Settled",pending:"Pending",tie:"Tie",push:"Push","no-pick":"No saved pick",abstained:"No lean",unavailable:"Result unavailable"};
+
+/** The recorded choice as a bettor would read it. Spread lines are stored from the home side. */
+export function choiceLabel(row) {
+  if (!row.pick) return "No saved pick";
+  if (row.line == null || (row.kind === "spread" && row.pick === "Even")) return row.pick;
+  if (row.kind !== "spread") return `${row.pick} ${row.line}`;
+  const line = row.pick === row.home ? row.line : -row.line;
+  return `${row.pick} ${line === 0 ? "PK" : line > 0 ? `+${line}` : line}`;
+}
 
 export function combineWeeks(rows) {
   const result = Object.fromEntries(["recorded","decided","wins","losses","pending","unavailable","ties","pushes","noPick","abstained","reportedLate","probabilityGames"].map(key=>[key,rows.reduce((sum,row)=>sum+(row[key]||0),0)]));
@@ -49,10 +58,12 @@ export function validatePerformance(next, season) {
     ids.add(row.selectionId);
   }
   const summaries = next.queries["performance-summary"].rows;
-  if (summaries.length !== 4 || new Set(summaries.map(row=>row.kind)).size !== 4 || summaries.some(row=>!pickKinds[row.kind]))
+  // During a deployment the earlier server still answers, and it does not report spreads yet.
+  const kinds = new Set(summaries.map(row=>row.kind));
+  if (summaries.length !== kinds.size || Object.keys(pickKinds).some(kind=>kind!=="spread" && !kinds.has(kind)) || summaries.some(row=>!pickKinds[row.kind]))
     throw new Error("Performance summary is incomplete.");
   const weekly = next.queries["performance-weeks"].rows;
-  if (weekly.length !== 72 || new Set(weekly.map(row=>`${row.kind}:${row.week}`)).size !== 72)
+  if (weekly.length !== 18*kinds.size || new Set(weekly.map(row=>`${row.kind}:${row.week}`)).size !== weekly.length || weekly.some(row=>!kinds.has(row.kind)))
     throw new Error("Weekly performance coverage is incomplete.");
   const counts = ["recorded","decided","wins","losses","pending","unavailable","ties","pushes","noPick","abstained","reportedLate","probabilityGames"];
   for (const row of [...summaries,...weekly]) {

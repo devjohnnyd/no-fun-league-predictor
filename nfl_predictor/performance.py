@@ -16,7 +16,7 @@ from .totals import card_rows, total_forecasts
 from .weeks import is_playoff
 
 log = logging.getLogger(__name__)
-KINDS = {"winner":"Game winners", "market":"Over/unders", "printed-model":"Printed card: model's picks", "printed-user":"Printed card: your picks"}
+KINDS = {"winner":"Game winners", "spread":"Point spreads", "market":"Over/unders", "printed-model":"Printed card: model's picks", "printed-user":"Printed card: your picks"}
 
 
 def schedule_index(dataset, season):
@@ -102,6 +102,9 @@ def result_status(game, pick, kind, line=None):
             return "tie", None, None
         target = int(home > away)
         return "final", pick == (game["home"] if target else game["away"]), target
+    if kind == "spread":  # The line is the home team's, so a home favorite has a negative one.
+        covered = home - away + line
+        return ("push", None, None) if covered == 0 else ("final", pick == game["home" if covered > 0 else "away"], int(covered > 0))
     total = home + away
     if total == line:
         return "push", None, None
@@ -110,15 +113,24 @@ def result_status(game, pick, kind, line=None):
 
 
 def total_probability(analysis, line):
+    return market_probability(analysis, line, ("over_probability","under_probability"), ("Over","Under"))
+
+
+def spread_probability(analysis, line):
+    return market_probability(analysis, line, ("home_cover_probability","away_cover_probability"), ("Home","Away"))
+
+
+def market_probability(analysis, line, chances, sides):
+    """Chance of the first side, pushes aside, after checking the saved analysis against its own line and lean."""
     if float(analysis["line"]) != float(line):
-        raise ValueError("Saved total analysis differs from its tracked line")
-    over, under, push = [probability(analysis[key]) for key in ("over_probability","under_probability","push_probability")]
-    if abs(over + under + push - 1) > 1e-6 or over + under <= 0:
-        raise ValueError("Invalid saved total probability distribution")
+        raise ValueError("Saved market analysis differs from its tracked line")
+    first, second, push = [probability(analysis[key]) for key in (*chances,"push_probability")]
+    if abs(first + second + push - 1) > 1e-6 or first + second <= 0:
+        raise ValueError("Invalid saved market probability distribution")
     lean = analysis["lean"]
-    if lean not in {"Over","Under","Even"} or (lean == "Over" and over <= under) or (lean == "Under" and under <= over) or (lean == "Even" and over != under):
-        raise ValueError("Saved total direction conflicts with its probabilities")
-    return over / (over + under)
+    if lean != (sides[0] if first > second else sides[1] if second > first else "Even"):
+        raise ValueError("Saved market direction conflicts with its probabilities")
+    return first / (first + second)
 
 
 def summary(rows, kind):
@@ -135,12 +147,12 @@ def summary(rows, kind):
             "reportedLate":sum(r.get("reportedAfterKickoff") is True for r in rows)}
 
 
-def season_payload(dataset, season, batches, observations, cards, results, batch_sources=(), warnings=()):
+def season_payload(dataset, season, batches, observations, cards, results, batch_sources=(), warnings=(), spreads=()):
     # This is the regular-season record. Playoff picks are graded and counted only on the playoff views.
     kept = [index for index, batch in enumerate(batches) if not is_playoff(batch.get("week") or 0)]
     batch_sources = [batch_sources[index] for index in kept if index < len(batch_sources)]
     batches = [batches[index] for index in kept]
-    observations = [row for row in observations if not is_playoff(row["week"])]
+    quotes = [(kind,row) for kind,items in (("market",observations),("spread",spreads)) for row in items if not is_playoff(row["week"])]
     scheduled = schedule_index(dataset,season)
     games = dict(scheduled)
     seen_results = set()
@@ -162,7 +174,7 @@ def season_payload(dataset, season, batches, observations, cards, results, batch
     rows = []
     def append(game, kind, pick, issued, p=None, line=None, **extra):
         status, correct, target = result_status(game,pick,kind,line)
-        confidence = (p if (pick == game["home"] if kind == "winner" else pick == "Over") else 1-p) if p is not None and pick not in {None,"Even"} else None
+        confidence = (p if (pick == game["home"] if kind in {"winner","spread"} else pick == "Over") else 1-p) if p is not None and pick not in {None,"Even"} else None
         manifest = results.get(game["week"],{})
         rows.append({"selectionId":f"{season}:{game['week']}:{game['event_id']}:{kind}","season":season,"week":game["week"],
                      "kind":kind,"eventId":game["event_id"],"home":game["home"],"away":game["away"],"kickoff":game["kickoff"],
@@ -177,25 +189,26 @@ def season_payload(dataset, season, batches, observations, cards, results, batch
                revisionCount=max(0,len(counts[event])-1),latestPick=recent["pick"],latestIssuedAt=recent["issued"],
                latestProbability=max(recent["home_probability"],1-recent["home_probability"]))
     seen_market = set()
-    for item in observations:
+    for kind, item in quotes:
         if item["season"] != season:
             continue
         event = str(item["event"])
         game = games[event]
-        if event in seen_market or item["week"] != game["week"] or (item["home"],item["away"]) != (game["home"],game["away"]):
+        if (kind,event) in seen_market or item["week"] != game["week"] or (item["home"],item["away"]) != (game["home"],game["away"]):
             raise ValueError("Original market selection identity conflict")
-        seen_market.add(event)
+        seen_market.add((kind,event))
         line = float(item["line"])
-        if not math.isfinite(line) or not 0 < line < 150 or not (line*2).is_integer():
-            raise ValueError("Invalid tracked market total")
+        if not math.isfinite(line) or not (-100 < line < 100 if kind == "spread" else 0 < line < 150) or not (line*2).is_integer():
+            raise ValueError("Invalid tracked market line")
         observed = timestamp(item["observed_at"])
         if observed >= timestamp(game["kickoff"]):
             raise ValueError("Market quote was captured after kickoff")
         analysis = json.loads(item["analysis"]) if item["analysis"] else None
-        p = total_probability(analysis,line) if analysis else None
+        p = (spread_probability if kind == "spread" else total_probability)(analysis,line) if analysis else None
         if analysis and not timestamp(item["forecast_issued_at"]) <= observed:
-            raise ValueError("Total projection was unavailable when its line was captured")
-        append(game,"market",analysis["lean"] if analysis else None,item["observed_at"] if analysis else None,p,line,
+            raise ValueError("Market projection was unavailable when its line was captured")
+        lean = analysis["lean"] if analysis else None
+        append(game,kind,{"Home":game["home"],"Away":game["away"]}.get(lean,lean),item["observed_at"] if analysis else None,p,line,
                provider=item["book"],providerId=item["book_id"],forecastIssuedAt=item["forecast_issued_at"],
                quoteSource={"url":item["url"],"sha256":item["source_sha256"],"retrieved_at":item["observed_at"]})
     printed_forecasts = total_forecasts(batches)
@@ -235,8 +248,8 @@ def season_payload(dataset, season, batches, observations, cards, results, batch
               "executedAt":min(times,key=timestamp) if times else None,"scope":f"{season} regular season; recorded picks only",
               "sources":sources,"warnings":list(warnings),"evidenceFlow":[
                   {"title":"Original record","detail":"One earliest saved winner forecast or first tracked directional market pick per game. Later revisions do not rewrite this record."},
-                  {"title":"Exact totals","detail":"Grade against the original provider and total. Printed card selections and user-reported choices remain separate."},
-                  {"title":"Probability scoring","detail":"Brier score and log loss use decisive outcomes only. Total probabilities condition on no push. User choices have no recorded probabilities."},
+                  {"title":"Exact lines","detail":"Grade against the original provider and line. Spread lines are recorded from the home side. Printed card selections and user-reported choices remain separate."},
+                  {"title":"Probability scoring","detail":"Brier score and log loss use decisive outcomes only. Total and spread probabilities condition on no push. User choices have no recorded probabilities."},
                   {"title":"Coverage","detail":"Weeks without recorded picks have no accuracy, rather than zero accuracy. Historical backtests never enter this record. Date-only legacy issue times retain their precision."}]}
     return clean({"season":season,"generatedAt":datetime.now(timezone.utc).isoformat(),"warnings":list(warnings),"resultSources":sources,
                   "queries":{name:{"rows":values,"source":{**source,"label":label}} for name,values,label in (
@@ -262,10 +275,10 @@ class SeasonPerformance:
             scheduled = schedule_index(dataset,self.manager.season)
             # Only weeks are needed here; kickoff validation happens in season_payload against provider times.
             events = {str(c["espn_id"]) for batch in batches for c in batch.get("forecast",[])}
-            observations = [r for r in self.manager.line_tracker.original_selections(self.manager.season) if not is_playoff(r["week"])]
+            observations, spreads = ([r for r in self.manager.line_tracker.original_selections(self.manager.season,market) if not is_playoff(r["week"])] for market in ("total","spread"))
             directory = self.manager.card_path.parent if self.manager.card_path else Path("data/cards")
             cards = [read_json(path) for path in sorted(directory.glob(f"{self.manager.season}-week*.json"))]
-            weeks = {scheduled[e]["week"] for e in events if e in scheduled} | {r["week"] for r in observations} | {c["week"] for c in cards}
+            weeks = {scheduled[e]["week"] for e in events if e in scheduled} | {r["week"] for r in (*observations,*spreads)} | {c["week"] for c in cards}
             results, warnings = {}, []
             now = datetime.now(timezone.utc)
             for week in sorted(weeks):
@@ -287,6 +300,6 @@ class SeasonPerformance:
                     if previous:
                         results[week] = previous
                     warnings.append(f"Week {week}: result provider unavailable; {'retaining the earlier source time' if previous else 'results remain unavailable'}.")
-            self.cached = season_payload(dataset,self.manager.season,batches,observations,cards,results,batch_sources,warnings)
+            self.cached = season_payload(dataset,self.manager.season,batches,observations,cards,results,batch_sources,warnings,spreads)
             self.updated = time.monotonic()
             return self.cached

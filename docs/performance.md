@@ -10,6 +10,7 @@ This is a regular-season record. Playoff picks are counted only on the [playoff 
 
 - **Winner picks:** one earliest saved forecast per game across the immutable loaded batches. The original probability is scored. Later revisions appear in the ledger separately, with their issue time; they never rewrite the original record. Duplicate copies do not add games. Date-only legacy issue times remain explicitly date-only and must conservatively establish a pregame release.
 - **Market totals:** the first tracked directional analysis for each game, at that observation's exact sportsbook and line. Earlier quotes without a forecast are not treated as predictions. A 50/50 analysis is an abstention; later directional choices can start the original directional record. Ties between simultaneous providers use stable provider-ID ordering. This is a model pick record, not evidence of a placed wager.
+- **Point spreads:** the same rule as totals, using the first directional cover pick and its exact line. Lines are stored from the home side and shown from the picked team's side. A final margin equal to the spread is a push.
 - **Printed card model:** only exact-line picks saved in a pregame forecast's `total_pick`, validated against the printed line, predictive distribution and line-received timestamp. A timely projection alone never creates a scored historical pick.
 - **Your printed card picks:** user-reported Over/Under choices, graded separately. Choices reported after kickoff are flagged; actual placement times are unknown. No model probabilities or probability scores are assigned to these choices.
 
@@ -17,7 +18,7 @@ Previously completed weeks without recorded forecasts are unscored. Historical m
 
 ## Metrics and coverage
 
-Accuracy is wins divided by decisive picks. Winner ties, total pushes, pending games, abstentions, missing picks and unavailable results are separate counts. An empty record has null accuracy, not zero accuracy. Brier score and log loss use saved home-win / Over probabilities on decisive outcomes only; totals probabilities condition on no push. Season metrics weight games, rather than averaging weekly rates. Lower probability scores are better.
+Accuracy is wins divided by decisive picks. Winner ties, total pushes, pending games, abstentions, missing picks and unavailable results are separate counts. An empty record has null accuracy, not zero accuracy. Brier score and log loss use saved home-win / Over probabilities on decisive outcomes only; totals and spread probabilities condition on no push. Season metrics weight games, rather than averaging weekly rates. Lower probability scores are better.
 
 Filters select record type and week. Weekly tables show tracked weeks; weeks without picks remain unscored. Confidence bands compare mean predicted chance with actual hit rate and include sample sizes. The first dozen settled predictions are a small sample, not proof of reliable calibration or an edge. No perfect-card probability or expected profit is claimed.
 

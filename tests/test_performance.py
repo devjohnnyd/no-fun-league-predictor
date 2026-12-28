@@ -76,6 +76,32 @@ class PerformanceTests(unittest.TestCase):
         self.assertAlmostEqual(result["brier"],(.7/.9)**2)
         self.assertEqual(result["probabilityGames"],1)
 
+    def spreads(self):
+        # Finals are BAL 21-14, BUF 14-21 and GB 21-21; LV is still to play and DET has no forecast.
+        chosen = [(-3,.6,.4,0.,"Home"),(-2.5,.7,.3,0.,"Home"),(0,.4,.5,.1,"Away"),(3.5,.55,.45,0.,"Home"),(1,None,None,None,None)]
+        return [{**quote,"line":line,"analysis":json.dumps({"line":line,"home_cover_probability":home,"away_cover_probability":away,"push_probability":push,"lean":lean}) if lean else None}
+                for quote,(line,home,away,push,lean) in zip(self.observations(),chosen)]
+
+    def test_spreads_are_graded_at_their_saved_line_apart_from_totals(self):
+        data = season_payload(self.dataset,2026,[self.batch],self.observations(),(),self.results,spreads=self.spreads())
+        result = self.metric(data,"spread")
+        self.assertEqual((result["wins"],result["losses"],result["pushes"],result["pending"],result["noPick"]),(1,1,1,1,1))
+        self.assertAlmostEqual(result["brier"],((1-.6)**2+.7**2)/2)
+        rows = {r["eventId"]:r for r in self.rows(data) if r["kind"]=="spread"}
+        self.assertEqual([rows[e]["pick"] for e in "12345"],["BAL","BUF","MIN","LV",None])
+        self.assertAlmostEqual(rows["3"]["probability"],.5/.9)
+        self.assertEqual(self.metric(data,"market"),self.metric(self.payload(observations=self.observations()),"market"))
+
+    def test_an_away_side_covers_when_the_favorite_wins_by_less(self):
+        spreads = self.spreads()[:1]
+        spreads[0].update(line=-7.5,analysis=json.dumps({"line":-7.5,"home_cover_probability":.45,"away_cover_probability":.55,"push_probability":0.,"lean":"Away"}))
+        data = season_payload(self.dataset,2026,[self.batch],(),(),self.results,spreads=spreads)
+        row = next(r for r in self.rows(data) if r["kind"]=="spread")
+        self.assertEqual((row["pick"],row["correct"],row["target"]),("LAC",True,0))
+        spreads[0]["line"] = -3
+        with self.assertRaises(ValueError):
+            season_payload(self.dataset,2026,[self.batch],(),(),self.results,spreads=spreads)
+
     def test_reported_user_card_choices_do_not_become_model_predictions(self):
         games = self.results[1]["games"][:3]
         card = {"season":2026,"week":1,"received_at":None,"source":"Supplied printed card","games":[
@@ -134,6 +160,22 @@ class PerformanceTests(unittest.TestCase):
             self.assertEqual(len(selected),5)
             self.assertEqual(selected[0]["observed_at"],observations[0]["observed_at"])
             self.assertIsNone(selected[-1]["analysis"])
+            tracker.import_rows([{**row,"market":"spread"} for row in self.spreads()])
+            spreads = tracker.original_selections(2026,"spread")
+            self.assertEqual([row["line"] for row in spreads],[-3,-2.5,0,3.5,1])
+            self.assertEqual(tracker.original_selections(2026),selected)
+            tracker.save_views()
+            restarted = LineTracker(tracker.path)
+            restarted.load_views()
+            self.assertEqual(len(restarted.selections),2)
+            self.assertEqual((restarted.original_selections(2026),restarted.original_selections(2026,"spread")),(selected,spreads))
+            saved = json.loads(tracker.views_path.read_text())
+            saved["selections"] = [{k:v for k,v in item.items() if k!="table"} for item in saved["selections"] if item["table"]=="observations"]
+            tracker.views_path.write_text(json.dumps(saved))
+            earlier_file = LineTracker(tracker.path)
+            earlier_file.load_views()
+            self.assertEqual(len(earlier_file.selections),1)
+            self.assertEqual((earlier_file.original_selections(2026),earlier_file.original_selections(2026,"spread")),(selected,spreads))
 
     def test_read_only_feed_caches_results_and_never_enriches_quotes_or_trains(self):
         with TemporaryDirectory() as folder:
