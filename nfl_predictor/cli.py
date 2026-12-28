@@ -107,6 +107,9 @@ def main():
     ct.add_argument("--forecast", type=Path, action="append", required=True)
     ct.add_argument("--results", type=Path, required=True)
     ct.add_argument("--output", type=Path, required=True)
+    pc = sub.add_parser("parlay", help="Grade a private printed parlay card and show the model's side of each row")
+    pc.add_argument("--card", type=Path, required=True, help="Keep this file under the ignored work/cards directory")
+    pc.add_argument("--week-feed", type=Path, required=True, help="Saved live-week.json for the same week, with its original pregame forecasts")
     ck = sub.add_parser("check", help="Check freshness and official-lineup evidence")
     ck.add_argument("--manifest", type=Path, required=True)
     ck.add_argument("--final", action="store_true")
@@ -180,6 +183,9 @@ def main():
             result["experiments"] = score_experiments(forecast_snapshot, read(args.results))
         save_new(args.output, result)
         print(json.dumps({k: v for k, v in result.items() if k != "games"}, indent=2))
+    elif args.command == "parlay":
+        from .parlay import review_feed
+        print(json.dumps(review_feed(read(args.card), read(args.week_feed)), indent=2))
     elif args.command == "score-card":
         from .totals import score_card
         result = score_card(read(args.card), [read(path) for path in args.forecast], read(args.results))
