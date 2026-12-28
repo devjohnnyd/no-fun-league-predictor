@@ -56,25 +56,20 @@ const graded = {
   marketTotal:{originalPick:{lean:"Over",over_probability:.6,under_probability:.38},originalLine:40.5,latestLine:41,correct:false,actualOutcome:"Under"},
 };
 test("each card pick shows the graded selection with exactly one mark", () => {
-  assert.deepEqual(cardPicks(graded, true).map(({text, chance, status}) => [text, chance, status]),
+  assert.deepEqual(cardPicks(graded).map(({text, chance, status}) => [text, chance, status]),
     [["BAL",59,"Won"], ["BAL -3",52,"Push"], ["Over 40.5",60,"Lost"]]);
 });
 test("a later pregame revision is named without replacing the graded pick", () => {
   const upcoming = {...graded, state:"pre", originalCorrect:null, marketSpread:{...graded.marketSpread,actualOutcome:null,analysis:{lean:"Away"}}, marketTotal:null};
-  const [winner, spread, total] = cardPicks(upcoming, true);
+  const [winner, spread, total] = cardPicks(upcoming);
   assert.deepEqual([winner.text, winner.now, winner.status], ["BAL", "CLE 52%", "Pending"]);
   assert.deepEqual([spread.now, spread.status], ["CLE +2.5", "Pending"]);
   assert.deepEqual([total.text, total.status], [null, "No pick"]);
   assert.equal(cardPicks({...upcoming, state:"unknown"})[0].status, "Not graded");
   assert.equal(cardPicks({...graded, tied:true, originalCorrect:null})[0].status, "Tie");
 });
-test("over/unders stay off the cards and out of the records", () => {
-  assert.deepEqual(cardPicks(graded).map(pick => pick.kind), ["winner", "spread"]);
-  assert.deepEqual(pickRecords([graded]).map(record => record.kind), ["winner", "spread"]);
-  assert.deepEqual(cardPicks(graded).slice(0, 2), cardPicks(graded, true).slice(0, 2));
-});
 test("records count exactly what the cards show", () => {
-  const records = Object.fromEntries(pickRecords([graded, {...graded, state:"pre", originalCorrect:null, marketTotal:null}], true).map(r => [r.kind, r]));
+  const records = Object.fromEntries(pickRecords([graded, {...graded, state:"pre", originalCorrect:null, marketTotal:null}]).map(r => [r.kind, r]));
   assert.deepEqual([records.winner.wins, records.winner.losses, records.winner.pending], [1, 0, 1]);
   assert.deepEqual([records.spread.pushes, records.spread.losses], [2, 0]);
   assert.deepEqual([records.total.losses, records.total.pending], [1, 0]);

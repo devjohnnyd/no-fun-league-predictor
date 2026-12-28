@@ -26,10 +26,7 @@ const settled = (row, market, outcome) => market?.correct === true ? "Won" : mar
  * The three picks a card shows. Each is the pick that counts toward the record; when a later
  * pregame revision disagrees before kickoff, `now` names it instead of silently replacing the graded pick.
  */
-/** No over/under method beat a coin flip on held-out seasons (docs/totals-evaluation.md), so cards leave them out. Details still has the line. */
-export const SHOW_TOTAL_PICKS = false;
-
-export function cardPicks(row, showTotals = SHOW_TOTAL_PICKS) {
+export function cardPicks(row) {
   const winner = row.originalPick || row.pick;
   const winnerChance = row.originalHomeProbability ?? row.homeProbability;
   const picks = [{ kind: "winner", label: "Winner", text: winner || null,
@@ -37,9 +34,8 @@ export function cardPicks(row, showTotals = SHOW_TOTAL_PICKS) {
     status: row.tied ? "Tie" : settled(row, { correct: row.originalCorrect }),
     now: row.state === "pre" && winner && row.pick !== winner ? `${row.pick} ${percent(row.pickProbability)}%` : null }];
   const markets = [["spread", "Spread", row.marketSpread, ["home_cover_probability", "away_cover_probability"], (line, lean) => spreadLabel(row, line, lean)],
-    ["total", "Total", row.marketTotal, ["over_probability", "under_probability"], (line, lean) => `${lean} ${line}`]];
+    ["total", "Over/under", row.marketTotal, ["over_probability", "under_probability"], (line, lean) => `${lean} ${line}`]];
   for (const [kind, label, market, chances, describe] of markets) {
-    if (kind === "total" && !showTotals) continue;
     const pick = market?.originalPick, latest = market?.analysis;
     const chosen = pick && pick.lean !== "Even";
     picks.push({ kind, label, text: chosen ? describe(market.originalLine, pick.lean) : null,
@@ -51,12 +47,12 @@ export function cardPicks(row, showTotals = SHOW_TOTAL_PICKS) {
 }
 
 /** One plain record per bet type, counted from exactly what the cards show. */
-export function pickRecords(rows, showTotals = SHOW_TOTAL_PICKS) {
-  const picks = rows.flatMap(row => cardPicks(row, showTotals));
-  return ["winner", "spread", ...(showTotals ? ["total"] : [])].map(kind => {
+export function pickRecords(rows) {
+  const picks = rows.flatMap(cardPicks);
+  return ["winner", "spread", "total"].map(kind => {
     const mine = picks.filter(pick => pick.kind === kind);
     const count = status => mine.filter(pick => pick.status === status).length;
-    return { kind, label: { winner: "Winners", spread: "Spreads", total: "Totals" }[kind],
+    return { kind, label: { winner: "Winners", spread: "Spreads", total: "Over/unders" }[kind],
       wins: count("Won"), losses: count("Lost"), pushes: count("Push") + count("Tie"), pending: count("Pending") };
   });
 }

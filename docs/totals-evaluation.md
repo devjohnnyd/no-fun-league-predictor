@@ -1,6 +1,6 @@
 # Over/under test, December 28, 2026
 
-**No method passed, so the game cards leave over/unders out.** The sportsbook line is still under Details. Saved forecasts and recorded picks are unchanged, and the server keeps recording the experimental lean on Season performance.
+**No method passed, so over/under picks stay experimental.** The cards still show and grade them at the owner's request, and Details and Season performance say they have not beaten a coin flip. The model, saved forecasts and recorded picks are unchanged.
 
 Rerun with `python -m scripts.evaluate_totals --dataset DATASET --venues VENUES --schedule GAMES_CSV --season 2026 --output NEW_FILE`.
 
