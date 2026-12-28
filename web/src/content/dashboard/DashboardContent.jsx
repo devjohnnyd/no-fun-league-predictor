@@ -3,7 +3,7 @@ import { Button, DataComponent, Dialog, Icon, SortableItem, SortableRegion, useD
 import { PLAYOFF_ROUNDS, cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, predictionLabel, roundChance, sourceAgeLabel, spreadLabel, totalRecord, weekLabel } from "./football.mjs";
 import { useAnalysisRefresh } from "./use-analysis-refresh.js";
 import { NflViews, PerformanceContent } from "../performance/PerformanceContent.jsx";
-import { useNflView } from "../performance/use-nfl-view.js";
+import { switchWeek, useNflView, useNflWeek } from "../performance/use-nfl-view.js";
 import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 
 function MarketTotal({ total, state }) {
@@ -228,17 +228,30 @@ function MatchupsContent({ view }) {
   const selectedRow = selected ? all.find(row => row.eventId === selected.eventId) || selected : null;
   const age = sourceAgeLabel(queries.matchups?.source?.executedAt || snapshot.generatedAt, tick);
   const stale = age.stale || snapshot.nflFeed?.status === "unavailable";
-  const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
-  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard"><KickoffLoader title={`Loading ${weekLabel(requestedWeek)}`} error={snapshot.nflFeed?.error}><a href={view === "props" ? "?page=props&view=1&tab=dashboard" : "?view=1&tab=dashboard"}>Return to the saved week</a></KickoffLoader></div>;
+  const loadedWeek = snapshot.period?.week;
+  const requested = Number(useNflWeek() || loadedWeek);
+  const shownWeek = Number.isInteger(requested) && requested >= 1 && requested <= 22 ? requested : loadedWeek;
+  const pending = shownWeek !== loadedWeek;
+  // A quick answer replaces the dimmed old week directly; only a real wait shows the loading screen.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    setSelected(null);
+    setWaited(false);
+    if (!pending) return undefined;
+    const timer = setTimeout(() => setWaited(true), 500);
+    return () => clearTimeout(timer);
+  }, [pending, shownWeek]);
+  const loading = pending && (waited || snapshot.nflFeed?.week !== loadedWeek);
   return <div className="nfl-dashboard">
     <div className="nfl-toolbar">
       <NflViews active={view} />
       <div className="nfl-toolbar-controls">
-        <label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label>
-        {view === "games" && games.length > 1 && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "↓ Latest first" : "↑ Earliest first"}</Button>}
-        <Button className="nfl-tool nfl-tool-refresh" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" /><span>{busy ? "Refreshing…" : "Refresh"}</span></Button>
+        <label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={shownWeek} onChange={event => switchWeek(event.target.value)}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label>
+        {view === "games" && (loading || games.length > 1) && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "Sort: latest first" : "Sort: earliest first"}</Button>}
+        <Button className="nfl-tool nfl-tool-refresh" disabled={busy || pending} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" /><span>{busy ? "Refreshing…" : "Refresh"}</span></Button>
       </div>
     </div>
+    {loading ? <KickoffLoader key={shownWeek} title={`Loading ${weekLabel(shownWeek)}`} error={snapshot.nflFeed?.error} /> : <div className={pending ? "nfl-week-changing" : undefined} aria-busy={pending || undefined}>
     <p className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{snapshot.period?.season} season · {stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</p>
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
@@ -261,6 +274,7 @@ function MatchupsContent({ view }) {
     <BackgroundLines collection={job.marketCollection} week={snapshot.period?.week} />
     <footer className="nfl-footer"><span>Team logos: NFL.com · Scores: ESPN</span><span>Preliminary picks require a final lineup check.</span></footer>
     </>}
+    </div>}
     <Dialog className="nfl-game-dialog" open={Boolean(selectedRow)} onClose={() => setSelected(null)} title={selectedRow ? `${selectedRow.awayName} at ${selectedRow.homeName}` : "Game details"}><Detail row={selectedRow} latest={selectedRow?.state === "pre" && job.week === snapshot.period?.week ? job.inputs?.find(input => input.eventId === selectedRow?.eventId) : null} now={tick} onClose={() => setSelected(null)} /></Dialog>
   </div>;
 }

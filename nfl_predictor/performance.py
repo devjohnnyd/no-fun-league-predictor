@@ -16,7 +16,7 @@ from .totals import card_rows, total_forecasts
 from .weeks import is_playoff
 
 log = logging.getLogger(__name__)
-KINDS = {"winner":"Winner picks", "market":"Market totals", "printed-model":"Printed card model", "printed-user":"Your printed card picks"}
+KINDS = {"winner":"Game winners", "market":"Over/unders", "printed-model":"Printed card: model's picks", "printed-user":"Printed card: your picks"}
 
 
 def schedule_index(dataset, season):

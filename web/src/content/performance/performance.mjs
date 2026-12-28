@@ -1,4 +1,4 @@
-export const pickKinds = {winner:"Winner picks",market:"Market totals","printed-model":"Printed card model","printed-user":"Your printed card picks"};
+export const pickKinds = {winner:"Game winners",market:"Over/unders","printed-model":"Printed card: model's picks","printed-user":"Printed card: your picks"};
 export const statusNames = {final:"Settled",pending:"Pending",tie:"Tie",push:"Push","no-pick":"No saved pick",abstained:"No lean",unavailable:"Result unavailable"};
 
 export function combineWeeks(rows) {
@@ -27,6 +27,13 @@ export function nextViewUrl(href, view) {
   const url = new URL(href);
   if (!url.searchParams.get("week")) return null;
   if (view === "games") url.searchParams.delete("page"); else url.searchParams.set("page", view);
+  return url.href;
+}
+
+/** The same page showing another week, keeping the tab and sort order. */
+export function nextWeekUrl(href, week) {
+  const url = new URL(href);
+  url.searchParams.set("week", String(week));
   return url.href;
 }
 

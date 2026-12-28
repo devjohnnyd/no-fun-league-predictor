@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {combineWeeks,nextViewUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
+import {combineWeeks,nextViewUrl,nextWeekUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
 
 test("season rates use game counts rather than averaging weekly rates",()=>{
   const metrics = combineWeeks([{wins:1,losses:0,decided:1,probabilityGames:1,brier:.04,logLoss:.2},{wins:1,losses:8,decided:9,probabilityGames:9,brier:.5,logLoss:1.2}]);
@@ -53,4 +53,9 @@ test("switching tabs in place keeps the week, order and other settings",()=>{
 
 test("a tab switch without a week falls back to a full page load",()=>{
   assert.equal(nextViewUrl("https://x.test/nfl/?page=performance","games"),null);
+});
+
+test("switching weeks in place keeps the tab and sort order",()=>{
+  const next = new URL(nextWeekUrl("https://x.test/nfl/?page=props&week=16&order=latest",19));
+  assert.deepEqual([next.searchParams.get("week"),next.searchParams.get("order"),viewFromUrl(next.href)],["19","latest","props"]);
 });
