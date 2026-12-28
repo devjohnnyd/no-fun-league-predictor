@@ -94,6 +94,7 @@ class WeekFeed:
             raise ValueError("No schedule or saved forecast identities for this season/week")
         self.ttl, self.cached, self.updated = ttl, None, 0.
         self.lock = threading.Lock()
+        self.soon_lock, self.updating = threading.Lock(), None
 
     def get(self):
         with self.lock:
@@ -122,6 +123,29 @@ class WeekFeed:
         # Locks are read per request so a new lock appears without refetching scores.
         return self.locks.enrich(cached, self.inputs() if self.inputs else None) if self.locks else cached
 
+
+    def get_soon(self, wait=1.5, oldest=180):
+        """What a visitor sees: fresh scores if they arrive promptly, otherwise the last ones, which carry their own time.
+
+        Scores older than `oldest` seconds, and results of a finished analysis, are always worth waiting for.
+        """
+        age = time.monotonic() - self.updated
+        if self.cached is None or not self.updated or age < self.ttl or age > oldest:
+            return self.get()
+        with self.soon_lock:
+            if self.updating is None or not self.updating.is_alive():
+                self.updating = threading.Thread(target=self.update_quietly, daemon=True, name=f"nfl-week-{self.week}-scores")
+                self.updating.start()
+            updating = self.updating
+        updating.join(wait)
+        cached = self.cached
+        return self.locks.enrich(cached, self.inputs() if self.inputs else None) if self.locks else cached
+
+    def update_quietly(self):
+        try:
+            self.get()
+        except Exception:
+            log.exception("Week %s score update failed; visitors keep the last scores", self.week)
 
     def weekly_props(self, manifest):
         """Props never block scores: a grading failure keeps the saved list and is retried on the next refresh."""
@@ -195,7 +219,7 @@ class SeasonFeeds:
 
     def warm(self):
         """Do the slow first reads before visitors arrive. Every step is optional: a failure only leaves a slower first load."""
-        for name, step in (("line history copy", self.line_tracker.copy_locally), ("current week", lambda: self.feed(self.current_week()).get()),
+        for name, step in (("line history", lambda: self.line_tracker.prepare(self.season, self.current_week())), ("current week", lambda: self.feed(self.current_week()).get()),
                            ("season performance", self.performance_feed.get)):
             started = time.monotonic()
             try:

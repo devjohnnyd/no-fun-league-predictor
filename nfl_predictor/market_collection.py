@@ -86,6 +86,11 @@ class MarketCollection:
             except Exception:
                 log.exception("Background market collection failed")
                 self.error = "Background line collection interrupted; retrying shortly."
+            try:
+                current = self.manager.current_week()
+                self.manager.line_tracker.maintain(self.manager.season, [current, *range(current - 1, 0, -1)])
+            except Exception:
+                log.exception("Line view upkeep failed; the next start may be slower")
             self.stop_event.wait(30)
 
     def tick(self):

@@ -79,6 +79,53 @@ class LineTrackingTests(unittest.TestCase):
         self.assertEqual(latest["historyObservationCount"], 5)
         self.assertEqual(warmed.original_selections(2026), plain.original_selections(2026))
 
+    def restart(self):
+        self.store = LineTracker(self.store.path)
+        return self.store
+
+    def test_saved_views_restart_with_the_same_history_reading_only_new_rows(self):
+        for minute in range(10, 20):
+            self.observe(f"2026-11-16T13:{minute}:00Z")
+        self.store.original_selections(2026)
+        self.store.save_views()
+        self.restart()
+        self.observe("2026-11-16T13:20:00Z")
+        self.restart().load_views()
+        read, original = [], WeekHistory.rows
+        with mock.patch.object(WeekHistory, "rows", lambda view, db, after: read.append(original(view, db, after)) or read[-1]):
+            restored = self.observe("2026-11-16T13:21:00Z")
+        self.assertEqual(sum(map(len, read)), 2)
+        selections = self.store.original_selections(2026)
+        self.restart()
+        self.assertEqual(self.observe("2026-11-16T13:21:00Z"), restored)
+        self.assertEqual(restored["historyObservationCount"], 12)
+        self.assertEqual(self.store.original_selections(2026), selections)
+
+    def test_saved_views_from_another_ledger_or_a_damaged_file_are_ignored(self):
+        self.observe("2026-11-16T13:00:00Z")
+        self.store.original_selections(2026)
+        self.store.save_views()
+        saved = json.loads(self.store.views_path.read_text())
+        for item in (*saved["weeks"], *saved["selections"]):
+            item["marker"] = "0" * 64
+        self.store.views_path.write_text(json.dumps(saved))
+        self.restart().load_views()
+        self.assertEqual((self.store.histories, self.store.selections), ({}, {}))
+        self.store.views_path.write_text("{")
+        with self.assertLogs("nfl_predictor.line_tracking", level="ERROR"):
+            self.store.prepare(2026, 10)
+        self.assertEqual(self.observe("2026-11-16T13:01:00Z")["historyObservationCount"], 2)
+
+    def test_upkeep_fills_unopened_weeks_and_saves_them(self):
+        self.observe("2026-11-16T13:00:00Z")
+        expected = self.observe("2026-11-16T13:00:00Z")
+        season, week = next((season, week) for _, season, week in self.store.histories)
+        self.restart().maintain(season, [week, week - 1])
+        self.assertTrue(self.store.views_path.is_file())
+        self.restart().load_views()
+        self.assertIsNotNone(self.store.history("observations", season, week).through)
+        self.assertEqual(self.observe("2026-11-16T13:00:00Z"), expected)
+
     def test_out_of_order_rows_after_a_local_copy_still_rebuild(self):
         self.observe("2026-11-16T13:00:00Z")
         self.store = LineTracker(self.store.path)

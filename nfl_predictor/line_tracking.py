@@ -1,17 +1,23 @@
 """Append-only pregame market observations and exact-line model selections."""
 from datetime import datetime, timezone
 from contextlib import closing, nullcontext
+import hashlib
 import json
+import logging
 import math
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
 import threading
+import time
 
 from .freshness import timestamp
 from .totals import line_analysis, spread_analysis, total_forecasts
 
 
+log = logging.getLogger(__name__)
+VIEWS_VERSION = 1
 MARKET_TABLES = {"total": "observations", "spread": "spread_observations"}
 OBSERVATION_COLUMNS = "season week event home away book book_id line observed_at url source_sha256 analysis forecast_issued_at".split()
 
@@ -35,6 +41,21 @@ class MarketHistory:
             self.changed.append((self.count, item))
         self.signatures[book], self.last[book] = signature, (self.count, item)
         self.count += 1
+
+    def dump(self):
+        return {"count": self.count, "first": self.first, "picked": self.picked, "changed": self.changed, "last": self.last,
+                "order": self.order, "teams": sorted(self.teams)}
+
+    @classmethod
+    def restore(cls, saved):
+        view = cls()
+        view.count, view.first = saved["count"], saved["first"]
+        view.picked = {lean: tuple(entry) for lean, entry in saved["picked"].items()}
+        view.changed = [tuple(entry) for entry in saved["changed"]]
+        view.last = {book: tuple(entry) for book, entry in saved["last"].items()}
+        view.signatures = {book: (item["line"], item["analysis"], item["forecast_issued_at"]) for book, (_, item) in view.last.items()}
+        view.order, view.teams = tuple(saved["order"]), {tuple(pair) for pair in saved["teams"]}
+        return view
 
     def latest(self):
         return max(self.last.values(), key=lambda entry: entry[0])[1] if self.last else None
@@ -70,6 +91,7 @@ class WeekHistory:
             # The primary-key index locates the week, then rows are read in storage order rather than one seek each.
             low, high = db.execute(f"SELECT MIN(rowid), MAX(rowid) FROM {self.table} WHERE season=? AND week=?", self.scope).fetchone()
             if low is None:
+                self.through = newest
                 return
             start, rows = low - 1, self.rows(db, low - 1)
         else:
@@ -99,6 +121,7 @@ class LineTracker:
         self.lock, self.histories = threading.Lock(), {}
         self.selection_lock, self.selections = threading.Lock(), {}
         self.copy_directory = None
+        self.views_path, self.saved_at = self.path.with_name(f"{self.path.stem}-views.json"), None
         with closing(self.connect()) as db, db:
             for table in MARKET_TABLES.values():
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table} (season INTEGER, week INTEGER, event TEXT, home TEXT, away TEXT, book TEXT, book_id TEXT, line REAL, observed_at TEXT, url TEXT, source_sha256 TEXT, analysis TEXT, forecast_issued_at TEXT, PRIMARY KEY(season, week, event, book_id, observed_at))")
@@ -126,6 +149,90 @@ class LineTracker:
         db = sqlite3.connect(Path(self.copy_directory.name) / "lines.sqlite3")
         db.row_factory = sqlite3.Row
         return db
+
+    @staticmethod
+    def marker(db, table, rowid):
+        """Fingerprint of the last row a saved view covers, so a view is only reused with the ledger it came from."""
+        row = db.execute(f"SELECT * FROM {table} WHERE rowid=?", (rowid,)).fetchone()
+        return hashlib.sha256(json.dumps(list(row)).encode()).hexdigest() if row else None
+
+    def save_views(self):
+        """Save what the views worked out. This is only a shortcut for the next start; the ledger remains the record."""
+        with self.lock:
+            histories = dict(self.histories)
+        weeks, selections = [], []
+        with closing(self.connect()) as db:
+            for (table, season, week), view in sorted(histories.items()):
+                with view.lock:
+                    if view.through is None:
+                        continue
+                    view.read(db)
+                    weeks.append({"table": table, "season": season, "week": week, "through": view.through, "marker": self.marker(db, table, view.through),
+                                  "games": {event: game.dump() for event, game in view.games.items()}})
+            with self.selection_lock:
+                for season, (through, best) in self.selections.items():
+                    selections.append({"season": season, "through": through, "marker": self.marker(db, "observations", through), "best": [[*key, *value] for key, value in best.items()]})
+            text = json.dumps({"version": VIEWS_VERSION, "weeks": weeks, "selections": selections}, separators=(",", ":"))
+        # Two servers overlap briefly during a deployment, so each writes its own file and then swaps it in whole.
+        handle, name = tempfile.mkstemp(dir=self.path.parent, prefix=self.views_path.name)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as file:
+                file.write(text)
+            os.replace(name, self.views_path)
+        except BaseException:
+            Path(name).unlink(missing_ok=True)
+            raise
+        self.saved_at = time.monotonic()
+
+    def load_views(self):
+        """Start from saved views where the ledger still holds the row they end on; anything else is worked out again."""
+        if not self.views_path.is_file():
+            return
+        saved = json.loads(self.views_path.read_text(encoding="utf-8"))
+        if saved.get("version") != VIEWS_VERSION:
+            return
+        with closing(self.connect()) as db:
+            for item in saved["weeks"]:
+                key = item["table"], item["season"], item["week"]
+                if key[0] not in MARKET_TABLES.values() or self.marker(db, key[0], item["through"]) != item["marker"]:
+                    continue
+                view = WeekHistory(*key)
+                view.games, view.through = {event: MarketHistory.restore(game) for event, game in item["games"].items()}, item["through"]
+                with self.lock:
+                    self.histories.setdefault(key, view)
+            for item in saved["selections"]:
+                if self.marker(db, "observations", item["through"]) == item["marker"]:
+                    with self.selection_lock:
+                        self.selections.setdefault(item["season"], (item["through"], {(week, event): (tuple(order), row) for week, event, order, row in item["best"]}))
+        self.saved_at = time.monotonic()
+
+    def prepare(self, season, week):
+        try:
+            self.load_views()
+        except Exception:
+            log.exception("Saved line views are unusable; reading the ledger instead")
+        if season not in self.selections or any(self.history(table, season, week).through is None for table in MARKET_TABLES.values()):
+            self.copy_locally()
+
+    def maintain(self, season, weeks, every=900):
+        """Work out at most one unopened week per call, and save now and then, so later starts have little left to read."""
+        filled = False
+        for week in weeks:
+            views = [view for table in MARKET_TABLES.values() if (view := self.history(table, season, week)).through is None]
+            if not views:
+                continue
+            if self.copy_directory is None:
+                self.copy_locally()
+            copy = self.connect_copy()
+            with closing(copy) if copy else nullcontext(), closing(self.connect()) as db:
+                for view in views:
+                    with view.lock:
+                        view.read(db, copy)
+                    filled = filled or bool(view.games)
+            if filled:
+                break
+        if filled or self.saved_at is None or time.monotonic() - self.saved_at >= every:
+            self.save_views()
 
     def history(self, table, season, week):
         with self.lock:
