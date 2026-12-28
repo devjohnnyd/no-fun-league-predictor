@@ -169,3 +169,17 @@
 .nfl-prop-bet { display:flex; justify-content:space-between; gap:12px; font-size:15px; }
 .nfl-prop-odds,.nfl-props p { margin:3px 0 0; color:var(--secondary); line-height:1.45; }
 .nfl-prop-odds b { color:var(--text); }
+.nfl-no-logo { width:34px; height:34px; flex:none; border:1px dashed var(--border); border-radius:50%; }
+.nfl-undecided { margin:12px 0 0; padding-top:10px; border-top:1px solid var(--border); color:var(--secondary); font-size:13px; }
+.nfl-playoff-record { margin:-8px 0 20px; font-size:13px; color:var(--secondary); }
+.nfl-bracket { margin:24px 0; font-size:13px; }
+.nfl-bracket h2 { margin:0; font-size:16px; }
+.nfl-bracket h2 small,.nfl-bracket>p { color:var(--secondary); font-size:13px; font-weight:400; }
+.nfl-bracket>p { margin:4px 0 12px; line-height:1.45; }
+.nfl-bracket-tables { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.nfl-bracket table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.nfl-bracket th,.nfl-bracket td { padding:8px 4px; border-bottom:1px solid var(--border); text-align:right; }
+.nfl-bracket th:first-child { text-align:left; }
+.nfl-bracket thead th { color:var(--secondary); font-weight:400; }
+.nfl-bracket tbody th small { display:inline-block; min-width:14px; color:var(--secondary); font-weight:400; }
+@media (max-width:760px) { .nfl-bracket-tables { grid-template-columns:minmax(0,1fr); } }

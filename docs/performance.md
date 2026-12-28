@@ -6,6 +6,8 @@ Open `/?page=performance` on the running predictor server. The hosted wrapper is
 
 ## What enters the record
 
+This is a regular-season record. Playoff picks are counted only on the [playoff views](playoffs.md).
+
 - **Winner picks:** one earliest saved forecast per game across the immutable loaded batches. The original probability is scored. Later revisions appear in the ledger separately, with their issue time; they never rewrite the original record. Duplicate copies do not add games. Date-only legacy issue times remain explicitly date-only and must conservatively establish a pregame release.
 - **Market totals:** the first tracked directional analysis for each game, at that observation's exact sportsbook and line. Earlier quotes without a forecast are not treated as predictions. A 50/50 analysis is an abstention; later directional choices can start the original directional record. Ties between simultaneous providers use stable provider-ID ordering. This is a model pick record, not evidence of a placed wager.
 - **Printed card model:** only exact-line picks saved in a pregame forecast's `total_pick`, validated against the printed line, predictive distribution and line-received timestamp. A timely projection alone never creates a scored historical pick.

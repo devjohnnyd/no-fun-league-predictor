@@ -8,8 +8,10 @@ import pandas as pd
 
 from .features import normalize_team
 from .storage import clean, read_json, sha256, write_new
+from .weeks import POSTSEASON_TABLES, is_playoff, split_postseason
 
 PBP_COLUMNS = set("play_id game_id posteam defteam season_type week season play_type epa qb_epa qb_dropback qb_kneel qb_spike passer_player_id rusher_player_id receiver_player_id cpoe sack interception qb_hit yards_gained pass rush pass_oe air_yards complete_pass touchdown down qtr score_differential drive yardline_100 game_date home_score away_score field_goal_result kick_distance kicker_player_id temp wind roof".split())
+GAME_TYPES = {"REG", "WC", "DIV", "CON", "SB"}
 CHART = ["is_motion", "is_play_action", "is_screen_pass", "is_rpo", "is_interception_worthy",
          "is_catchable_ball", "is_drop", "is_qb_fault_sack", "n_blitzers", "n_pass_rushers"]
 
@@ -75,7 +77,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
             files[path.name] = path
             receipts.append(receipt)
     schedule = _csv(files["schedule.csv"], dtype={"espn": str, "home_qb_id": str, "away_qb_id": str})
-    schedule = unique(schedule[schedule.game_type.eq("REG") & schedule.season.between(start, end)], ["game_id"], "schedule")
+    schedule = unique(schedule[schedule.game_type.isin(GAME_TYPES) & schedule.season.between(start, end)], ["game_id"], "schedule")
     for side in ("home", "away"):
         schedule[side + "_team"] = schedule[side + "_team"].map(normalize_team)
     schedule["espn"] = schedule.espn.str.replace(".0", "", regex=False)
@@ -97,7 +99,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
         required = PBP_COLUMNS - {"qb_epa", "cpoe", "pass_oe"}
         if required - set(pbp):
             raise ValueError(f"PBP {season} schema missing {sorted(required - set(pbp))}")
-        pbp = pbp[pbp.season_type.eq("REG") & pbp.game_id.isin(by_id)].copy()
+        pbp = pbp[pbp.season_type.isin({"REG", "POST"}) & pbp.game_id.isin(by_id)].copy()
         pbp = unique(pbp, ["game_id", "play_id"], "plays")
         for col in ("posteam", "defteam"):
             pbp[col] = pbp[col].map(normalize_team)
@@ -145,7 +147,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
         pfr_map = {}
         if pfr_path:
             pfr = _csv(pfr_path)
-            pfr = pfr[pfr.game_type.eq("REG")].copy()
+            pfr = pfr[pfr.game_type.isin(GAME_TYPES)].copy()
             pfr["pid"] = pfr.pfr_player_id.map(pfr_to_gsis)
             quality["pfr_unmapped"] += int(pfr.pid.isna().sum())
             pfr = unique(pfr[pfr.pid.notna()], ["game_id", "pid"], "PFR weekly passing")
@@ -177,7 +179,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
         fg = pbp[pbp.play_type.eq("field_goal") & pbp.field_goal_result.isin(["made", "missed", "blocked"]) & pbp.kick_distance.notna()]
         kicks += clean(fg[["game_id", "posteam", "kicker_player_id", "kick_distance", "field_goal_result", "temp", "wind", "roof"]].to_dict("records"))
         snap = _csv(files[f"snaps_{season}.csv"])
-        snap = snap[snap.game_type.eq("REG") & snap.game_id.isin(by_id)].copy()
+        snap = snap[snap.game_type.isin(GAME_TYPES) & snap.game_id.isin(by_id)].copy()
         snap["team"] = snap.team.map(normalize_team)
         snap["pid"] = snap.pfr_player_id.map(pfr_to_gsis)
         quality["snap_unmapped"] += int(snap.pid.isna().sum())
@@ -189,7 +191,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
         inj_path = files.get(f"injuries_{season}.csv")
         if inj_path:
             injury = _csv(inj_path)
-            injury = injury[injury.game_type.eq("REG")].copy()
+            injury = injury[injury.game_type.isin(GAME_TYPES)].copy()
             injury["team"] = injury.team.map(normalize_team)
             cols = ["season", "week", "team", "gsis_id", "position", "report_status"]
             injury = injury[cols].drop_duplicates()
@@ -206,7 +208,7 @@ def build_dataset(bundles, output, start=2022, end=2026):
             continue
         frame = _csv(path, dtype={"player_gsis_id": str})
         quality["ngs_week_zero_excluded"] += int(frame.week.eq(0).sum())
-        frame = frame[frame.season.between(start, end) & frame.week.gt(0) & frame.season_type.eq("REG")].copy()
+        frame = frame[frame.season.between(start, end) & frame.week.gt(0) & frame.season_type.isin({"REG", "POST"})].copy()
         frame["team_abbr"] = frame.team_abbr.map(normalize_team)
         frame = unique(frame, ["season", "week", "team_abbr", "player_gsis_id"], "NGS weekly " + kind)
         wanted = [c for c in ["season", "week", "team_abbr", "player_gsis_id", "attempts", "targets", "rush_attempts", "avg_time_to_throw", "avg_separation", "avg_yac_above_expectation", "rush_yards_over_expected", "avg_intended_air_yards"] if c in frame]
@@ -215,11 +217,13 @@ def build_dataset(bundles, output, start=2022, end=2026):
     available_ids = {r["game_id"] for r in teams}
     missing = [g["game_id"] for g in games if g["home_score"] is not None and g["game_id"] not in available_ids]
     quality["completed_games_missing_pbp"] = missing
+    quality["postseason_games"] = sum(is_playoff(g["week"]) for g in games)
     result = {"schema_version": 4, "created_at": datetime.now(timezone.utc).isoformat(), "sources": receipts,
               "schedule": games, "players": identities, "team_games": clean(teams), "qb_games": clean(qbs),
               "snaps": snaps, "injuries": injuries, "ngs": ngs, "kicks": kicks, "quality": quality,
               "attribution": "FTN Data via nflverse (ftndata.com); charting-derived fields licensed CC-BY-SA 4.0",
               "historical_timing": "Revised public statistics, final injuries, actual starting QBs and observed weather; first-publication times are not fully available. Retrospective results are conditional on these assumptions."}
+    result = split_postseason(result)
     write_new(output, result)
     return result
 
@@ -237,6 +241,9 @@ def replace_season(historical, current, season):
         if any(row_season(row) != season for row in current[key]):
             raise ValueError("Current-season aggregates contain a different season")
         result[key] = [row for row in historical[key] if row_season(row) != season] + current[key]
+    if "postseason" in historical or "postseason" in current:
+        old, new = historical.get("postseason") or {}, current.get("postseason") or {}
+        result["postseason"] = {key: [row for row in old.get(key, []) if row_season(row) != season] + new.get(key, []) for key in POSTSEASON_TABLES}
     result["players"] = current["players"]
     result["sources"] = [*historical["sources"], *current["sources"]]
     result["quality"] = {"historical": historical["quality"], "refreshed_season": season, "current": current["quality"]}

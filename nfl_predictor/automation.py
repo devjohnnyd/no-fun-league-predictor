@@ -14,6 +14,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from .freshness import timestamp
+from .weeks import is_playoff, all_games
 
 log = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -22,7 +23,7 @@ UTC = timezone.utc
 def planned_jobs(dataset, season, now):
     """Group the real schedule's kickoffs; never guess a Sunday-only slate."""
     groups, weeks = {}, {}
-    for game in dataset.get("schedule", []):
+    for game in all_games(dataset):
         if game.get("season") != season or not game.get("espn") or game.get("home_score") is not None:
             continue
         try:
@@ -36,6 +37,11 @@ def planned_jobs(dataset, season, now):
         weeks.setdefault(week, []).append(kickoff)
     jobs = []
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    from .server import current_week
+    current = current_week(dataset, season, now)
+    if is_playoff(current) and not any(g["season"] == season and g["week"] == current for g in all_games(dataset)):
+        # Playoff matchups reach the schedule only through a full rebuild, so keep one planned until they arrive.
+        weeks[current] = [midnight + timedelta(days=1, minutes=5)]
     for week, kickoffs in weeks.items():
         jobs.append({"key": f"{season}:{week}:stats:{now.date()}", "week": week, "mode": "full", "final": False,
                      "events": None, "due": midnight.timestamp(),

@@ -12,8 +12,9 @@ from .freshness import check_pregame, timestamp
 from .market import aligned_consensus, csv_quotes, elo_probability, espn_quotes
 from .model import design
 from .research import model_probabilities
-from .sources import ESPN, fetch_json, games_from_scoreboard
+from .sources import fetch_json, games_from_scoreboard
 from .storage import clean, read_json, sha256, write_new
+from .weeks import dataset_for, is_playoff, load_scoreboard
 
 
 def contributions(artifact, frame):
@@ -52,15 +53,12 @@ def issue(dataset_path, venues_path, research_path, prepared_path, output, final
     if totals_model and (totals_model["source_sha256"] != report["source_sha256"] or
                          totals_model["training_cutoff"] != {"season": prepared["season"], "before_week": prepared["week"]}):
         raise ValueError("Totals model dataset, venues or cutoff differ from the prepared forecast")
-    engine = FeatureEngine(read_json(dataset_path), read_json(venues_path))
+    engine = FeatureEngine(dataset_for(read_json(dataset_path), prepared["season"], prepared["week"]), read_json(venues_path))
     current_games = {}
     live_receipt = None
     output.mkdir(parents=True)
     if verify_live:
-        url = f"{ESPN}/scoreboard?dates={prepared['season']}&seasontype=2&week={prepared['week']}&limit=1000"
-        live, live_receipt = fetch_json(url, output / "issue-scoreboard.json")
-        if live.get("season", {}).get("year") != prepared["season"] or live.get("week", {}).get("number") != prepared["week"]:
-            raise ValueError("Issue-time scoreboard scope mismatch")
+        live, live_receipt = load_scoreboard(prepared["season"], prepared["week"], lambda url: fetch_json(url, output / "issue-scoreboard.json"))
         current_games = {g["event_id"]: g for g in games_from_scoreboard(live)}
         now = datetime.now(timezone.utc)
     forecasts, blocked = [], []
@@ -127,7 +125,7 @@ def issue(dataset_path, venues_path, research_path, prepared_path, output, final
             from .totals import projection, spread_projection, total_features
             forecasts[-1]["total_projection"] = projection(totals_model, total_features(engine, entry["schedule"], entry["context"], detail))
             if "spread_model" in totals_model:
-                forecasts[-1]["spread_projection"] = spread_projection(totals_model["spread_model"], features)
+                forecasts[-1]["spread_projection"] = spread_projection(totals_model["spread_model"], features, ties=not is_playoff(prepared["week"]))
     released_at = now if not verify_live else datetime.now(timezone.utc)
     still_pregame = []
     for forecast in forecasts:

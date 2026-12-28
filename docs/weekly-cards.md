@@ -10,7 +10,7 @@ The first directional spread pick keeps its original line even if the quote or p
 
 Every NFL game has its own market-total selection, including Thursday and other non-Sunday games. The optional three-game printed card remains a separate fixed-line contest view. No brochure is required for the full slate.
 
-The week selector loads any regular-season week from the reviewed season schedule. Each game shows its available provider total, first observed total, same-provider movement, scoring projection, latest line analysis, original tracked market pick and eventual result. Details include timestamped quote history and the projection's issue time. Missing quotes and forecasts stay unavailable; completed games never receive retrospective picks.
+The week selector loads any regular-season week from the reviewed season schedule, then the [playoff rounds](playoffs.md). Each game shows its available provider total, first observed total, same-provider movement, scoring projection, latest line analysis, original tracked market pick and eventual result. Details include timestamped quote history and the projection's issue time. Missing quotes and forecasts stay unavailable; completed games never receive retrospective picks.
 
 **First observed** means the first quote this tracker captured, not the market opening line. Movement compares the same provider; the first model pick retains its own line even if the provider changes. Pregame observations and analyses are appended to `work/tracker/lines.sqlite3`. Preserve/back up this local file to retain tracking history. The original pick is settled against its saved line; pushes and pending games stay separate. Provider update time is unknown. New line or model revisions never rewrite an earlier selection.
 

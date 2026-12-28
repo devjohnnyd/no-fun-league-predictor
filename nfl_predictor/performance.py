@@ -13,6 +13,7 @@ from .freshness import timestamp
 from .model import scores
 from .storage import clean, read_json
 from .totals import card_rows, total_forecasts
+from .weeks import is_playoff
 
 log = logging.getLogger(__name__)
 KINDS = {"winner":"Winner picks", "market":"Market totals", "printed-model":"Printed card model", "printed-user":"Your printed card picks"}
@@ -135,6 +136,11 @@ def summary(rows, kind):
 
 
 def season_payload(dataset, season, batches, observations, cards, results, batch_sources=(), warnings=()):
+    # This is the regular-season record. Playoff picks are graded and counted only on the playoff views.
+    kept = [index for index, batch in enumerate(batches) if not is_playoff(batch.get("week") or 0)]
+    batch_sources = [batch_sources[index] for index in kept if index < len(batch_sources)]
+    batches = [batches[index] for index in kept]
+    observations = [row for row in observations if not is_playoff(row["week"])]
     scheduled = schedule_index(dataset,season)
     games = dict(scheduled)
     seen_results = set()
@@ -256,7 +262,7 @@ class SeasonPerformance:
             scheduled = schedule_index(dataset,self.manager.season)
             # Only weeks are needed here; kickoff validation happens in season_payload against provider times.
             events = {str(c["espn_id"]) for batch in batches for c in batch.get("forecast",[])}
-            observations = self.manager.line_tracker.original_selections(self.manager.season)
+            observations = [r for r in self.manager.line_tracker.original_selections(self.manager.season) if not is_playoff(r["week"])]
             directory = self.manager.card_path.parent if self.manager.card_path else Path("data/cards")
             cards = [read_json(path) for path in sorted(directory.glob(f"{self.manager.season}-week*.json"))]
             weeks = {scheduled[e]["week"] for e in events if e in scheduled} | {r["week"] for r in observations} | {c["week"] for c in cards}

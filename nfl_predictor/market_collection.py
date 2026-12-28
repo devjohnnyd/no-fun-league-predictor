@@ -9,6 +9,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from .freshness import timestamp
+from .weeks import all_games
 
 UTC = timezone.utc
 log = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ log = logging.getLogger(__name__)
 def active_weeks(dataset, season, now):
     """Include nearby kickoffs and games awaiting final scores; all NFL days."""
     weeks = set()
-    for game in dataset.get("schedule", []):
+    for game in all_games(dataset):
         if game.get("season") != season or not game.get("espn") or game.get("home_score") is not None:
             continue
         try:

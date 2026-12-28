@@ -8,10 +8,12 @@ import uuid
 
 from .freshness import check_pregame, timestamp
 from .storage import read_json, sha256, write_new
+from .weeks import dataset_for
 
 MANUAL_DAILY_RUNS = 4
 SCHEDULED_DAILY_RUNS = 6
 SCORE_MODELS_VERSION = 2
+BRACKET_FROM_WEEK = 15
 
 log = logging.getLogger(__name__)
 
@@ -127,7 +129,7 @@ class AnalysisRefresh:
                     current = build_dataset([root / "sources"], root / "current-season.json.gz", start=self.manager.season, end=self.manager.season)
                     dataset = replace_season(self.manager.dataset, current, self.manager.season)
                     write_new(dataset_path, dataset)
-            complete = coverage(FeatureEngine(dataset, self.manager.metadata), self.manager.season, week)
+            complete = coverage(FeatureEngine(dataset_for(dataset, self.manager.season, week), self.manager.metadata), self.manager.season, week)
             if not complete["complete"]:
                 count = len(complete["missing_games"])
                 raise ValueError(f"New statistics downloaded, but {count} prior {'game still lacks' if count == 1 else 'games still lack'} complete results/statistics. New picks are blocked until the provider publishes them.")
@@ -163,6 +165,12 @@ class AnalysisRefresh:
                            releasedGames=len(batch["forecast"]), blockedGames=len(batch["blocked"]),
                            blockedEvents=sorted(str(game["event_id"]) for game in batch["blocked"]),
                            completedAt=datetime.now(timezone.utc).isoformat())
+            if hasattr(self.manager, "refresh_bracket") and week >= BRACKET_FROM_WEEK:
+                self.status.update(message="Updating the playoff bracket…")
+                try:
+                    self.manager.refresh_bracket(model_root / "research/research.json")
+                except Exception:
+                    log.exception("Playoff bracket refresh failed")
             if hasattr(self.manager, "refresh_props"):
                 self.status.update(message="Checking player props…")
                 try:

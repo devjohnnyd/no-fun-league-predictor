@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, DataComponent, Dialog, Icon, SortableItem, SortableRegion, useDataApp } from "../../data-app-public.jsx";
-import { cardPicks, changedQuarterbacks, inputFreshness, kickoffLabel, orderedGames, pickRecords, predictionLabel, sourceAgeLabel, spreadLabel, totalRecord } from "./football.mjs";
+import { PLAYOFF_ROUNDS, cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, predictionLabel, roundChance, sourceAgeLabel, spreadLabel, totalRecord, weekLabel } from "./football.mjs";
 import { useAnalysisRefresh } from "./use-analysis-refresh.js";
 import { NflViews, PerformanceContent } from "../performance/PerformanceContent.jsx";
 
@@ -37,8 +37,8 @@ function TeamRow({ row, side }) {
   const winner = row.state === "post" && row[side + "Score"] > row[opponent + "Score"];
   const started = row.state === "in" || row.state === "post";
   return <div className={`nfl-team ${winner ? "is-winner" : ""}`}>
-    <img src={row[side + "Logo"]} alt="" width="34" height="34" loading="lazy" />
-    <span className="nfl-team-name">{side === "home" && <span className="nfl-at">at </span>}{row[side + "Name"]}</span>
+    {row[side + "Logo"] ? <img src={row[side + "Logo"]} alt="" width="34" height="34" loading="lazy" /> : <span className="nfl-no-logo" aria-hidden="true" />}
+    <span className="nfl-team-name">{side === "home" && <span className="nfl-at">{row.neutral ? "vs" : "at"} </span>}{row[side + "Name"]}</span>
     {started && <span className="nfl-score" aria-label={`${row[side + "Score"] ?? "No"} points`}>{row[side + "Score"] ?? "—"}</span>}
   </div>;
 }
@@ -46,16 +46,16 @@ function TeamRow({ row, side }) {
 const etTime = value => new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
 
 function GameCard({ row, onDetails }) {
-  const when = row.state === "in" ? row.statusDetail || row.clock || "In progress" : row.state === "post" ? "Final" : row.state === "pre" ? kickoffLabel(row.kickoff) : row.statusDetail || "Status unavailable";
+  const when = row.state === "in" ? row.statusDetail || row.clock || "In progress" : row.state === "post" ? "Final" : row.state === "pre" ? kickoffLabel(row.kickoff, row.timeTbd) : row.statusDetail || "Status unavailable";
   return <article className={`nfl-game ${row.state === "in" ? "is-live" : ""}`} data-testid="game-card" data-event-id={row.eventId} data-reviewed-rows>
     <div className="nfl-game-top"><span className={`nfl-when state-${row.state}`}>{row.state === "in" && <span className="nfl-live-dot" />}{row.state === "in" ? `Live · ${when}` : when}</span>
-      <button type="button" className="nfl-details-link" onClick={() => onDetails(row)} aria-label={`Details for ${row.awayName} at ${row.homeName}`}>Details</button></div>
+      {!isUndecided(row) && <button type="button" className="nfl-details-link" onClick={() => onDetails(row)} aria-label={`Details for ${row.awayName} at ${row.homeName}`}>Details</button>}</div>
     <div className="nfl-teams"><TeamRow row={row} side="away" /><TeamRow row={row} side="home" /></div>
-    <ul className="nfl-picks">{cardPicks(row).map(pick => <li key={pick.kind}>
+    {isUndecided(row) ? <p className="nfl-undecided">Teams not set yet</p> : <ul className="nfl-picks">{cardPicks(row).map(pick => <li key={pick.kind}>
       <span className="nfl-pick-kind">{pick.label}</span>
       <span className="nfl-pick-text"><strong>{pick.text || "—"}</strong>{pick.chance != null && <span> {pick.chance}%</span>}{pick.now && <small>Now {pick.now}</small>}</span>
       <span className={`nfl-mark is-${pick.status.toLowerCase().replace(" ", "-")}`}>{pick.status}</span>
-    </li>)}</ul>
+    </li>)}</ul>}
     {changedQuarterbacks(row).map(change => <p key={change.team} className="nfl-qb-alert">QB change: {change.now} now starts for {change.team}</p>)}
   </article>;
 }
@@ -82,6 +82,26 @@ function TopProps({ props }) {
       <p>{pick.reason}</p>
       {pick.incentives.map(item => <p key={item.stat}><a href={item.url} target="_blank" rel="noreferrer">{incentiveText(item)}</a>{item.published ? ` (${item.published})` : ""}. With it: {chanceText(pick.chance)}.</p>)}
     </li>)}</ol> : <p>No props qualify right now.</p>}
+  </section>;
+}
+
+function PlayoffRecord({ record }) {
+  if (!record?.some(item => item.wins + item.losses + item.pushes)) return null;
+  return <p className="nfl-playoff-record" data-reviewed-rows>Playoffs so far: {record.map(item => `${item.label} ${item.wins}–${item.losses}${item.pushes ? `–${item.pushes}` : ""}`).join(" · ")}</p>;
+}
+
+function Bracket({ bracket }) {
+  if (!bracket) return null;
+  const stages = [["playoffs", "In"], ["divisional", "Div"], ["conference", "Conf"], ["superBowl", "SB"], ["champion", "Win"]].slice(bracket.seedsFinal ? 1 : 0);
+  return <section className="nfl-bracket" aria-label="Playoff chances" data-reviewed-rows>
+    <h2>Playoff chances <small>Experimental</small></h2>
+    <p>Chance of reaching each round{bracket.seedsFinal ? "" : `, with ${bracket.remainingRegularGames} regular-season games left. Seeds are the most likely ones`}. Updated {etTime(bracket.updatedAt)}.</p>
+    <div className="nfl-bracket-tables">{["AFC", "NFC"].map(league => <table key={league}>
+      <thead><tr><th scope="col">{league}</th>{stages.map(([key, label]) => <th scope="col" key={key}>{label}</th>)}</tr></thead>
+      <tbody>{bracket.teams.filter(team => team.league === league).sort((a, b) => bracket.seedsFinal ? a.seed - b.seed : b.playoffs - a.playoffs || a.likelySeed - b.likelySeed || b.champion - a.champion).map(team => <tr key={team.team}>
+        <th scope="row"><small>{bracket.seedsFinal ? team.seed : team.likelySeed}</small> {team.team}</th>{stages.map(([key]) => <td key={key}>{roundChance(team[key])}</td>)}
+      </tr>)}</tbody>
+    </table>)}</div>
   </section>;
 }
 
@@ -138,8 +158,8 @@ function Detail({ row, onClose, latest, now }) {
   if (!row) return null;
   const clockText = value => value ? value.slice(11, 16).replace(/^(\d{2}):(\d{2})$/, (_, h, m) => `${Number(h) % 12 || 12}:${m} ${Number(h) >= 12 ? "PM" : "AM"}`) : "Unavailable";
   return <div className="nfl-detail-body">
-    <div className="nfl-detail-matchup"><img src={row.awayLogo} width="64" height="64" alt={`${row.awayName} logo`} /><span>at</span><img src={row.homeLogo} width="64" height="64" alt={`${row.homeName} logo`} /></div>
-    <p className="nfl-detail-kickoff">{kickoffLabel(row.kickoff)} · {row.venue || "Venue unavailable"}</p>
+    <div className="nfl-detail-matchup">{row.awayLogo && <img src={row.awayLogo} width="64" height="64" alt={`${row.awayName} logo`} />}<span>at</span>{row.homeLogo && <img src={row.homeLogo} width="64" height="64" alt={`${row.homeName} logo`} />}</div>
+    <p className="nfl-detail-kickoff">{kickoffLabel(row.kickoff, row.timeTbd)} · {row.venue || "Venue unavailable"}</p>
     {row.pick && <section className="nfl-detail-section"><h3>Saved prediction</h3><div className="nfl-detail-pick"><strong>{row.pick} · {Math.round(row.pickProbability * 100)}%</strong><span>{predictionLabel(row)}</span></div><p>{row.forecastIssuedAt?.length === 10 ? `Issued ${row.forecastIssuedAt}` : `Issued ${new Date(row.forecastIssuedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET`}</p><p>Estimated win probability, conditional on a decisive result.</p>{row.originalHomeProbability !== row.homeProbability && <p>Original pick: {row.originalPick} at {Math.round(Math.max(row.originalHomeProbability, 1 - row.originalHomeProbability) * 100)}%.</p>}</section>}
     <section className="nfl-detail-section"><h3>Quarterbacks in the saved forecast</h3><dl><div><dt>{row.awayCode}</dt><dd>{row.awayQb || "No saved projection"}{row.awayQbStatus && ` · ${row.awayQbStatus}`}</dd></div><div><dt>{row.homeCode}</dt><dd>{row.homeQb || "No saved projection"}{row.homeQbStatus && ` · ${row.homeQbStatus}`}</dd></div></dl>{row.currentQbs?.source === "Latest input check" && <p>Latest input check ({etTime(row.currentQbs.checkedAt)}): {row.awayCode} {row.currentQbs.away?.name || "Unknown"} · {row.homeCode} {row.currentQbs.home?.name || "Unknown"}</p>}</section>
     <InputStatus row={row} latest={latest} now={now} />
@@ -193,24 +213,28 @@ function MatchupsContent() {
   const all = queries.matchups?.rows || [];
   const brochure = queries.brochure?.rows || [];
   const games = useMemo(() => orderedGames(all), [all]);
+  const undecided = games.length > 0 && games.every(isUndecided);
   const selectedRow = selected ? all.find(row => row.eventId === selected.eventId) || selected : null;
   const age = sourceAgeLabel(queries.matchups?.source?.executedAt || snapshot.generatedAt, tick);
   const stale = age.stale || snapshot.nflFeed?.status === "unavailable";
   const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
-  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 18 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard nfl-empty" role="status"><strong>Loading Week {requestedWeek}…</strong><p>{snapshot.nflFeed?.error || "Checking the complete schedule and available data."}</p><a href="?view=1&tab=dashboard">Return to the saved week</a></div>;
+  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard nfl-empty" role="status"><strong>Loading {weekLabel(requestedWeek)}…</strong><p>{snapshot.nflFeed?.error || "Checking the complete schedule and available data."}</p><a href="?view=1&tab=dashboard">Return to the saved week</a></div>;
   return <div className="nfl-dashboard">
     <NflViews active="games" />
-    <div className="nfl-week-toolbar"><div className="nfl-week-label"><span className="nfl-season">{snapshot.period?.season} NFL season</span><label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}).map(week => <option key={week} value={week}>Week {week}</option>)}</select></label></div><div className="nfl-feed-controls"><span className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</span><Button className="nfl-refresh-button" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" />{busy ? "Refreshing…" : "Refresh data & analysis"}</Button></div></div>
+    <div className="nfl-week-toolbar"><div className="nfl-week-label"><span className="nfl-season">{snapshot.period?.season} NFL season</span><label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={snapshot.period?.week} onChange={event => {const url = new URL(window.location.href); url.searchParams.set("week", event.target.value); window.location.assign(url);}}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label></div><div className="nfl-feed-controls"><span className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</span><Button className="nfl-refresh-button" disabled={busy} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" />{busy ? "Refreshing…" : "Refresh data & analysis"}</Button></div></div>
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
     <Records rows={games} />
+    <PlayoffRecord record={queries.matchups?.playoffRecord} />
     <TopProps props={queries.matchups?.props} />
+    {undecided && <Bracket bracket={queries.matchups?.bracket} />}
     <span id="nfl-matchups" className="nfl-section-anchor" aria-hidden="true" />
     <SortableRegion id="nfl:matchups" variant="freeform" authoredRevision={1} className="nfl-matchup-region">
       <SortableItem id="weekly-games" label="Weekly matchups" kind="custom"><DataComponent id="weekly-games" queryId="matchups" title="Games" kind="custom" variant="plain" sourceRows={games} displayRows={games} description="In kickoff order. Each mark grades the first saved pregame pick." className="nfl-grid-evidence">
         <div className="nfl-game-grid">{games.map(row => <GameCard key={row.eventId} row={row} onDetails={setSelected} />)}</div>
       </DataComponent></SortableItem>
     </SortableRegion>
+    {!undecided && <Bracket bracket={queries.matchups?.bracket} />}
     {brochure.length > 0 && visible("weekly-totals") && <BrochureCard rows={brochure} teams={all} onDetails={setSelected} />}
     {job.automation && <details className="nfl-automation"><summary>Automatic preparation · {job.automation.enabled ? "On" : "Off"}</summary><p>{job.automation.cadence}</p>{job.automation.nextCheckAt && <p>Next due: Week {job.automation.nextWeek} · {new Date(job.automation.nextCheckAt).toLocaleString("en-US", {timeZone:"America/New_York"})} ET</p>}<p>Opening the current week rechecks injuries, quarterbacks, coaches and weather when the last check is over two hours old, reusing the day's fitted model. Full statistics refits run daily (up to six scheduled and four manual per UTC day). Blocked pregame checks retry every ten minutes until their window closes.</p>{job.automation.error && <p role="status">{job.automation.error}</p>}{job.automation.recent?.[0]?.message && <p>Last scheduled attempt: Week {job.automation.recent[0].week} · {job.automation.recent[0].message}</p>}</details>}
     <BackgroundLines collection={job.marketCollection} week={snapshot.period?.week} />

@@ -14,9 +14,10 @@ from zoneinfo import ZoneInfo
 from .dashboard import week_payload
 from .features import normalize_team
 from .locks import LockError, PickLocks, check_password
-from .sources import ESPN, games_from_scoreboard
+from .sources import games_from_scoreboard
 from .freshness import timestamp
 from .storage import read_json, sha256
+from .weeks import LAST_REGULAR, LAST_WEEK, all_games, dataset_for, is_playoff, load_scoreboard, valid_week
 
 log = logging.getLogger(__name__)
 EASTERN = ZoneInfo("America/New_York")
@@ -25,10 +26,10 @@ STALE_CONTEXT_SECONDS = 2 * 3600
 
 
 def week_kickoffs(dataset, season):
-    """Regular-season kickoffs by week, from the dataset schedule's Eastern game times."""
+    """Kickoffs by week, playoffs included once known, from the dataset schedule's Eastern game times."""
     weeks = {}
-    for game in (dataset or {}).get("schedule", []):
-        if game.get("season") != season or not 1 <= int(game.get("week") or 0) <= 18 or not game.get("gameday"):
+    for game in all_games(dataset):
+        if game.get("season") != season or not valid_week(int(game.get("week") or 0)) or not game.get("gameday"):
             continue
         kickoff = datetime.fromisoformat(f"{game['gameday']}T{game.get('gametime') or '00:00'}").replace(tzinfo=EASTERN)
         weeks.setdefault(int(game["week"]), []).append(kickoff)
@@ -44,16 +45,17 @@ def current_week(dataset, season, now=None):
         tuesday = last + timedelta(days=(1 - last.weekday()) % 7 or 7)
         if now < datetime.combine(tuesday, dt_time(6), EASTERN):
             return week
-    return max(weeks) if weeks else 1
+    last = max(weeks) if weeks else 1
+    # A finished round leads to the next one even before its matchups are published.
+    return min(last + 1, LAST_WEEK) if last >= LAST_REGULAR else last
 
 
 def fetch_week(season, week):
-    url = f"{ESPN}/scoreboard?dates={season}&seasontype=2&week={week}&limit=1000"
-    with urlopen(Request(url, headers={"User-Agent": "NoFunLeaguePredictor/4.0"}), timeout=20) as response:
-        content = response.read()
-    payload = json.loads(content)
-    if payload.get("season", {}).get("year") != season or payload.get("week", {}).get("number") != week:
-        raise ValueError("Provider returned a different season/week")
+    def load(url):
+        with urlopen(Request(url, headers={"User-Agent": "NoFunLeaguePredictor/4.0"}), timeout=20) as response:
+            content = response.read()
+        return json.loads(content), (url, content)
+    payload, (url, content) = load_scoreboard(season, week, load)
     fetched = datetime.now(timezone.utc).isoformat()
     games = games_from_scoreboard(payload)
     from zoneinfo import ZoneInfo
@@ -66,16 +68,20 @@ def fetch_week(season, week):
 
 
 class WeekFeed:
-    def __init__(self, season, week, metadata, batches, dataset=None, ttl=30, card=None, line_tracker=None, locks=None, inputs=None, props=None):
-        if not 2022 <= season <= datetime.now(timezone.utc).year + 1 or not 1 <= week <= 18:
+    def __init__(self, season, week, metadata, batches, dataset=None, ttl=30, card=None, line_tracker=None, locks=None, inputs=None, props=None, playoffs=None):
+        if not 2022 <= season <= datetime.now(timezone.utc).year + 1 or not valid_week(week):
             raise ValueError("Invalid NFL season/week")
         self.season, self.week = season, week
-        self.metadata, self.batches, self.dataset = metadata, batches, dataset
+        self.metadata, self.batches, self.dataset = metadata, batches, dataset_for(dataset, season, week)
+        self.playoff = is_playoff(week)
         self.card = card
         self.line_tracker = line_tracker
-        self.locks, self.inputs, self.props = locks, inputs, props
+        self.locks, self.inputs, self.props, self.playoffs = locks, inputs, props, playoffs
         self.strict_slate = dataset is not None
-        if dataset is not None:
+        if self.playoff:
+            # Matchups fill in as earlier rounds finish, so there is no fixed slate to compare with yet.
+            self.expected_games = {}
+        elif dataset is not None:
             self.expected_games = {str(g["espn"]): (g["home_team"], g["away_team"])
                                    for g in dataset["schedule"] if g["season"] == season and g["week"] == week and g.get("espn")}
         else:
@@ -84,7 +90,7 @@ class WeekFeed:
                                    for batch in batches for g in batch["forecast"]
                                    if g.get("game_id", "").startswith(prefix) or
                                    (batch.get("season"), batch.get("week")) == (season, week)}
-        if not self.expected_games:
+        if not self.expected_games and not self.playoff:
             raise ValueError("No schedule or saved forecast identities for this season/week")
         self.ttl, self.cached, self.updated = ttl, None, 0.
         self.lock = threading.Lock()
@@ -96,15 +102,17 @@ class WeekFeed:
                 actual = {str(g["event_id"]): (normalize_team(g["home"]), normalize_team(g["away"])) for g in manifest["games"]}
                 missing = self.expected_games.keys() - actual.keys()
                 extra = actual.keys() - self.expected_games.keys()
-                if missing or (self.strict_slate and extra) or len(actual) != len(manifest["games"]):
+                if not self.playoff and (missing or (self.strict_slate and extra) or len(actual) != len(manifest["games"])):
                     raise ValueError("Incomplete or conflicting weekly score feed; retaining the last complete slate")
-                if any(actual[event] != teams for event, teams in self.expected_games.items()):
+                if not self.playoff and any(actual[event] != teams for event, teams in self.expected_games.items()):
                     raise ValueError("Weekly score feed team identity changed")
                 result = week_payload(manifest, self.metadata, self.batches, self.dataset, self.card)
                 if self.line_tracker:
                     result = self.line_tracker.enrich(result, manifest, self.batches)
                 if self.props:
                     result["queries"]["matchups"]["props"] = self.weekly_props(manifest)
+                if self.playoff and self.playoffs:
+                    result["queries"]["matchups"].update(self.playoffs(self.week, result["queries"]["matchups"]["rows"]))
                 # Forecast-only feeds may initially omit an unforecasted game.
                 # Allow growth when it returns, while protecting all seen games.
                 # The browser independently checks its full reviewed slate.
@@ -126,6 +134,18 @@ class WeekFeed:
         except Exception:
             log.exception("Prop list unavailable")
             return None
+
+
+def playoff_record(rows):
+    """Wins, losses and pushes for the first saved pick of each type, counted apart from the regular season."""
+    record = []
+    for kind, label, value in (("winner", "Winners", lambda r: r.get("originalCorrect")), ("spread", "Spreads", lambda r: (r.get("marketSpread") or {}).get("correct")),
+                               ("total", "Totals", lambda r: (r.get("marketTotal") or {}).get("correct"))):
+        results = [value(row) for row in rows]
+        market = {"spread": "marketSpread", "total": "marketTotal"}.get(kind)
+        pushes = sum(bool((row[market].get("originalPick")) and row[market].get("actualOutcome") == "Push") for row in rows if row.get(market)) if market else 0
+        record.append({"kind": kind, "label": label, "wins": results.count(True), "losses": results.count(False), "pushes": pushes})
+    return record
 
 
 class SeasonFeeds:
@@ -174,7 +194,7 @@ class SeasonFeeds:
         self.performance_feed = SeasonPerformance(self)
 
     def feed(self, week):
-        if not 1 <= week <= 18:
+        if not valid_week(week):
             raise ValueError("Invalid NFL week")
         with self.lock:
             if week not in self.feeds:
@@ -182,7 +202,7 @@ class SeasonFeeds:
                 card_path = self.card_path if week == self.week and self.card_path else card_directory / f"{self.season}-week{week}.json"
                 card = read_json(card_path) if card_path.is_file() else None
                 result = WeekFeed(self.season, week, self.metadata, self.batches, self.dataset, card=card, line_tracker=self.line_tracker,
-                                  locks=self.locks, inputs=lambda week=week: self.latest_inputs(week), props=self.props.book)
+                                  locks=self.locks, inputs=lambda week=week: self.latest_inputs(week), props=self.props.book, playoffs=self.playoff_context)
                 result.card_path = card_path if card else None
                 self.feeds[week] = result
             return self.feeds[week]
@@ -220,6 +240,33 @@ class SeasonFeeds:
             return None
         return self.refresh.start(week, mode="context")
 
+    def playoff_context(self, week, rows):
+        """Bracket chances plus the playoff record through this round. Only earlier rounds are read, so this cannot loop."""
+        earlier = []
+        for played in range(LAST_REGULAR + 1, week):
+            try:
+                earlier += self.feed(played).get()["queries"]["matchups"]["rows"]
+            except Exception:
+                log.exception("Playoff week %s results unavailable", played)
+                return {"bracket": self.bracket(), "playoffRecord": None}
+        return {"bracket": self.bracket(), "playoffRecord": playoff_record([*earlier, *rows])}
+
+    def bracket(self):
+        path = self.state_dir / "bracket.json"
+        return read_json(path) if path.is_file() else None
+
+    def refresh_bracket(self, research_path):
+        """Resimulate after new results or forecasts; a failure keeps the previous bracket and its own time."""
+        from .bracket import build
+        from .props import fetch
+        with self.lock:
+            dataset, batches = self.dataset, list(self.batches)
+        result = build(dataset, self.metadata, read_json(research_path)["models"]["v2_baseline"], self.season, batches, fetch)
+        temporary = self.state_dir / "bracket.tmp"
+        temporary.write_text(json.dumps(result, allow_nan=False), encoding="utf-8")
+        temporary.replace(self.state_dir / "bracket.json")
+        return result
+
     def refresh_props(self, week):
         """New prop list from the latest released forecasts; started games keep their earlier picks."""
         with self.lock:
@@ -248,7 +295,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         params = parse_qs(urlsplit(self.path).query)
         try:
             week = int(params.get("week", [self.feed.current_week()])[0])
-            if not 1 <= week <= 18:
+            if not valid_week(week):
                 raise ValueError()
         except ValueError:
             self.send_error(400, "Invalid week")

@@ -12,6 +12,7 @@ from .features import normalize_team
 from .freshness import check_pregame, timestamp
 from .sources import refresh
 from .storage import read_json, sha256, write_new
+from .weeks import LAST_REGULAR, ROUND_GAMES, dataset_for, week_label
 
 
 class PageText(HTMLParser):
@@ -135,12 +136,16 @@ def coverage(engine, season, week):
     missing = [g["game_id"] for g in expected if g.get("home_score") is None or
                (g["game_id"], g["home_team"]) not in engine.team_by_game or
                (g["game_id"], g["away_team"]) not in engine.team_by_game]
+    # Playoff games join the schedule only once their teams are known, so an absent one must be counted too.
+    for played in range(LAST_REGULAR + 1, week):
+        absent = ROUND_GAMES[played] - sum(g["week"] == played for g in expected)
+        missing += [f"{season} {week_label(played)} game"] * max(0, absent)
     return {"expected_games": len(expected), "missing_games": missing, "complete": not missing and (bool(expected) or week == 1)}
 
 
 def prepare(dataset_path, venues_path, staff_seed_path, season, week, output, review_path=None, event_ids=None):
     output = Path(output)
-    dataset, venues = read_json(dataset_path), read_json(venues_path)
+    dataset, venues = dataset_for(read_json(dataset_path), season, week), read_json(venues_path)
     engine = FeatureEngine(dataset, venues)
     seeds = {row["team"]: row for row in read_json(staff_seed_path)["staff"]}
     reviewed = read_json(review_path) if review_path else {}

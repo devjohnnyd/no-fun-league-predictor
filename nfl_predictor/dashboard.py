@@ -5,6 +5,13 @@ from .engine import FeatureEngine
 from .features import normalize_team
 from .freshness import timestamp
 from .storage import clean
+from .weeks import is_playoff
+
+UNDECIDED = {"name": "TBD", "logo_file": None}
+
+
+def logo(team):
+    return "team-logos/" + team["logo_file"] if team["logo_file"] else None
 
 
 def injury_reports(prediction, side):
@@ -41,7 +48,7 @@ def week_payload(manifest, metadata, batches, dataset=None, card=None):
             issued = prediction["sort_time"]
             if timestamp(issued) >= timestamp(game["kickoff"]):
                 raise ValueError("Dashboard cannot display a backdated prediction")
-        home_meta, away_meta = metadata["teams"][home], metadata["teams"][away]
+        home_meta, away_meta = (metadata["teams"][code] if not is_playoff(manifest["week"]) else metadata["teams"].get(code, UNDECIDED) for code in (home, away))
         ht, at = {}, {}
         if engine and event in schedule:
             ht, at = engine.travel_state(home, schedule[event]), engine.travel_state(away, schedule[event])
@@ -52,7 +59,7 @@ def week_payload(manifest, metadata, batches, dataset=None, card=None):
         rows.append({
             "eventId": event, "season": manifest["season"], "week": manifest["week"], "kickoff": game["kickoff"],
             "homeCode": home, "awayCode": away, "homeName": home_meta["name"], "awayName": away_meta["name"],
-            "homeLogo": "team-logos/" + home_meta["logo_file"], "awayLogo": "team-logos/" + away_meta["logo_file"],
+            "homeLogo": logo(home_meta), "awayLogo": logo(away_meta), "timeTbd": game.get("time_tbd") is True, "neutral": game.get("neutral") is True,
             "homeColor": home_meta.get("color"), "awayColor": away_meta.get("color"),
             "homeScore": game.get("home_score") if completed else game.get("home_live_score") if game.get("state") == "in" else None,
             "awayScore": game.get("away_score") if completed else game.get("away_live_score") if game.get("state") == "in" else None,
@@ -90,7 +97,7 @@ def week_payload(manifest, metadata, batches, dataset=None, card=None):
     brochure_rows = card_rows(card, manifest["games"], total_forecasts(batches))
     season_schedule = {}
     for game in dataset["schedule"] if dataset else []:
-        if game["season"] == manifest["season"] and game.get("espn"):
+        if game["season"] == manifest["season"] and game.get("espn") and not is_playoff(game["week"]):
             season_schedule.setdefault(str(game["week"]), []).append({"eventId": str(game["espn"]), "homeCode": game["home_team"], "awayCode": game["away_team"]})
     return {"title": "No Fun League", "generatedAt": manifest["retrieved_at"], "buildStatus": "creating",
             "seasonSchedule": season_schedule,

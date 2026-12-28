@@ -124,9 +124,11 @@ def fit_spread(frame, train):
                            "mean_baseline_mae": float((validation.margin - validation.mean_baseline).abs().mean())}}
 
 
-def spread_projection(model, features):
+def spread_projection(model, features, ties=True):
     margin = float(predict_total(model["model"], pd.DataFrame([features]), target="margin")[0])
     samples = np.rint(margin + np.asarray(model["residuals"], dtype=float)).astype(int)
+    if not ties:  # Playoff overtime continues until someone wins.
+        samples = samples[samples != 0]
     return {"projected_home_margin": margin, "margin_samples": samples.tolist(),
             "calibration_games": len(samples), "status": "experimental"}
 

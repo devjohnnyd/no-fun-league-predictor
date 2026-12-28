@@ -61,9 +61,10 @@ export function changedQuarterbacks(row) {
   return ["away", "home"].filter(side => row.currentQbs?.[side]?.name && then[side]?.name && row.currentQbs[side].name !== then[side].name)
     .map(side => ({ team: row[side + "Code"], before: then[side].name, now: row.currentQbs[side].name }));
 }
-export function kickoffLabel(value) {
+export function kickoffLabel(value, timeTbd = false) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "Kickoff unavailable";
+  if (timeTbd) return `${new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" }).format(date)} · Time TBD`;
   return `${new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(date)} ET`;
 }
 export function predictionLabel(row) {
@@ -83,7 +84,20 @@ export function inputFreshness(source, kind, now = Date.now(), final = false) {
   if (!Number.isFinite(age) || age < 0) return {label:"Time unverified", stale:true};
   return {label:sourceAgeLabel(source.retrieved_at, now).text, stale:age > limits[kind]};
 }
-export function validateMatchupRefresh(currentRows, nextRows) {
+/** Weeks 19-22 are the playoff rounds, numbered the same way as the server and the public statistics. */
+export const PLAYOFF_ROUNDS = { 19: { label: "Wild Card", games: 6 }, 20: { label: "Divisional", games: 4 }, 21: { label: "Conference Championships", games: 2 }, 22: { label: "Super Bowl", games: 1 } };
+export const weekLabel = week => PLAYOFF_ROUNDS[week]?.label || `Week ${week}`;
+export const isUndecided = row => row.homeCode === "TBD" || row.awayCode === "TBD";
+export function roundChance(value) {
+  return value <= 0 ? "–" : value < .01 ? "<1%" : value > .99 && value < 1 ? ">99%" : `${Math.round(value * 100)}%`;
+}
+export function validateMatchupRefresh(currentRows, nextRows, week) {
+  // Playoff teams fill in after earlier rounds finish, so only the number of games is fixed.
+  if (PLAYOFF_ROUNDS[week]) {
+    if (!Array.isArray(nextRows) || nextRows.length !== PLAYOFF_ROUNDS[week].games || new Set(nextRows.map(row => row.eventId)).size !== nextRows.length)
+      throw new Error("Playoff schedule is incomplete. Try again shortly.");
+    return;
+  }
   if (!Array.isArray(currentRows) || !currentRows.length || !Array.isArray(nextRows) || nextRows.length !== currentRows.length)
     throw new Error("Score feed is incomplete. Showing the last complete slate.");
   const expected = new Map(currentRows.map(row => [row.eventId, row]));

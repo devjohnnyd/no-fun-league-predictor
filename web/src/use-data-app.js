@@ -217,7 +217,7 @@ export function useDataApp(snapshot, {
     const endpoint = new URL(performance ? "./performance.json" : config.endpoint, window.location.href);
     if (endpoint.origin !== window.location.origin) return;
     const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
-    const week = Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 18 ? requestedWeek : snapshot.period?.week;
+    const week = Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 ? requestedWeek : snapshot.period?.week;
     endpoint.searchParams.set("week", String(week));
     let active = true;
     let inFlight = null;
@@ -254,7 +254,7 @@ export function useDataApp(snapshot, {
         if (!ids.length || new Set(ids).size !== ids.length || query.rows.some(row => !row.homeCode || !row.awayCode))
           throw new Error("Score feed has missing or duplicated games.");
         const expected = week === snapshot.period?.week ? queriesRef.current.matchups?.rows : snapshot.seasonSchedule?.[String(week)];
-        validateMatchupRefresh(expected, query.rows);
+        validateMatchupRefresh(expected, query.rows, week);
         const nextTime = Date.parse(next.generatedAt);
         if (!Number.isFinite(nextTime) || nextTime < sourceTime)
           throw new Error("Score feed is older than the displayed data.");

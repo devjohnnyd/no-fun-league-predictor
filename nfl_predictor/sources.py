@@ -10,6 +10,7 @@ from urllib.error import URLError
 import unicodedata
 
 from .freshness import timestamp
+from .weeks import load_scoreboard
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 STATES = dict(item.split(":") for item in (
@@ -114,7 +115,7 @@ def games_from_scoreboard(payload):
                       "week": int(event.get("week", payload.get("week", {})).get("number", 0)),
                       "home": home["team"]["abbreviation"], "away": away["team"]["abbreviation"],
                       "home_name": home["team"].get("displayName"), "away_name": away["team"].get("displayName"),
-                      "neutral": bool(competition.get("neutralSite")),
+                      "neutral": bool(competition.get("neutralSite")), "time_tbd": competition.get("timeValid") is False,
                       "home_id": str(home["team"]["id"]), "away_id": str(away["team"]["id"]),
                       "home_score": int(home.get("score", 0)) if status.get("completed") else None,
                       "away_score": int(away.get("score", 0)) if status.get("completed") else None,
@@ -141,12 +142,7 @@ def refresh(season, week, output, event_ids=None):
     if output.exists():
         raise FileExistsError("Choose a new run directory")
     output.mkdir(parents=True)
-    url = ESPN + "/scoreboard?" + urlencode({"dates": season, "seasontype": 2, "week": week, "limit": 1000})
-    payload, receipt = fetch_json(url, output / "scoreboard.json")
-    actual_year = payload.get("season", {}).get("year")
-    actual_week = payload.get("week", {}).get("number")
-    if actual_year != season or actual_week != week:
-        raise ValueError(f"Scoreboard scope mismatch: {actual_year} week {actual_week}")
+    payload, receipt = load_scoreboard(season, week, lambda url: fetch_json(url, output / "scoreboard.json"))
     games = games_from_scoreboard(payload)
     now = datetime.now(timezone.utc)
     from zoneinfo import ZoneInfo

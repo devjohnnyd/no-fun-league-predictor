@@ -48,7 +48,7 @@ class VisitRefreshTests(unittest.TestCase):
         from nfl_predictor.server import current_week
         self.assertEqual(current_week(self.dataset, 2026, self.at("2026-11-17T10:59")), 10)
         self.assertEqual(current_week(self.dataset, 2026, self.at("2026-11-17T11:00")), 11)
-        self.assertEqual(current_week(self.dataset, 2026, self.at("2026-11-24T11:00")), 11)
+        self.assertEqual(current_week(self.dataset, 2026, self.at("2026-11-24T11:00")), 19)
         self.assertEqual(current_week({"schedule": []}, 2026), 1)
 
     def test_visits_start_a_context_check_only_when_stale_and_useful(self):

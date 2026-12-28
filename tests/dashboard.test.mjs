@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardPicks, changedQuarterbacks, inputFreshness, orderedGames, pickRecords, sourceAgeLabel, spreadLabel, totalRecord, validateMatchupRefresh } from "../web/src/content/dashboard/football.mjs";
+import { cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, roundChance, sourceAgeLabel, spreadLabel, totalRecord, validateMatchupRefresh, weekLabel } from "../web/src/content/dashboard/football.mjs";
 
 test("pregame freshness distinguishes missing, stale and unofficial evidence", () => {
   const now = Date.parse("2026-11-19T22:00:00Z");
@@ -90,4 +90,22 @@ test("complete reordered score updates are accepted without changing the old sna
   const next = [...rows].reverse().map(row => ({...row, homeScore:24, awayScore:17}));
   assert.doesNotThrow(() => validateMatchupRefresh(rows, next));
   assert.equal(rows[0].homeScore, undefined);
+});
+
+test("playoff rounds are named, may fill in teams, and must have every game", () => {
+  assert.deepEqual([18, 19, "22"].map(weekLabel), ["Week 18", "Wild Card", "Super Bowl"]);
+  const round = home => Array.from({ length: 4 }, (_, index) => ({ eventId: String(index), homeCode: home, awayCode: "TBD" }));
+  validateMatchupRefresh(round("TBD"), round("BUF"), 20);
+  validateMatchupRefresh(undefined, round("BUF"), 20);
+  assert.throws(() => validateMatchupRefresh(undefined, round("BUF").slice(1), 20), /incomplete/);
+  assert.throws(() => validateMatchupRefresh(round("TBD"), round("BUF"), 18), /identities changed/);
+  assert.equal(isUndecided(round("BUF")[0]), true);
+});
+
+test("an unset kickoff time is shown as TBD on its date", () => {
+  assert.equal(kickoffLabel("2027-01-16T05:00Z", true), "Sat, Jan 16 · Time TBD");
+});
+
+test("round chances never round an uncertain team to certain", () => {
+  assert.deepEqual([0, .004, .256, .996, 1].map(roundChance), ["–", "<1%", "26%", ">99%", "100%"]);
 });
