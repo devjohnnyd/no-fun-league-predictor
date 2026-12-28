@@ -205,7 +205,7 @@ function DataAppConvertItems({ getActionHref, options }) {
   ));
 }
 
-// This public page is for reading picks, so its owner asked for no menu, Ask, Edit or Publish entry points.
+// This public page is for reading picks, so its owner asked for no menu, refresh schedule, Ask, Edit or Publish entry points.
 const AUTHORING_ACTIONS = false;
 
 function DataAppPublishButton({ published, getActionHref, surface, disabled, open, onOpenChange, editing = false, onSave }) {
@@ -884,7 +884,7 @@ export function DataAppTopbar({
             </span>
           )}
           {mode === "edit" ? <span className="freshness freshness-label dashboard-edit-session-label">Editing</span> : null}
-          {!build.label && mode !== "edit" && (generatedAt || liveRefresh) && (canEdit || liveRefresh) && (surface !== "report" || liveRefresh) && (
+          {AUTHORING_ACTIONS && !build.label && mode !== "edit" && (generatedAt || liveRefresh) && (canEdit || liveRefresh) && (surface !== "report" || liveRefresh) && (
             <DataAppRefreshControl liveRefresh={liveRefresh} refreshing={refreshing} refreshError={refreshError} onAction={onAction} canEdit={canEdit} surface={surface} generatedAt={generatedAt} getActionHref={getActionHref} published={published}
               scheduleOpen={refreshScheduleOpen} onScheduleOpenChange={setRefreshScheduleOpen} />
           )}
