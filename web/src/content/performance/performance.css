@@ -1,4 +1,5 @@
-.nfl-performance { color:var(--text); }
+.nfl-performance { color:var(--text); padding-block:12px 36px; }
+.nfl-performance>.nfl-toolbar { min-height:40px; margin-bottom:20px; }
 .nfl-view-nav { display:inline-flex; gap:2px; margin:0 0 20px; padding:3px; box-sizing:border-box; border:1px solid var(--border); border-radius:10px; }
 .nfl-view-nav a { flex:1; display:flex; align-items:center; justify-content:center; min-height:32px; padding:0 14px; box-sizing:border-box; border-radius:7px; color:var(--secondary); text-decoration:none; font-size:14px; white-space:nowrap; }
 .nfl-view-nav a:hover { color:var(--text); }

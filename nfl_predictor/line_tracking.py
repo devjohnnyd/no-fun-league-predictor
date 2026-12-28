@@ -1,10 +1,11 @@
 """Append-only pregame market observations and exact-line model selections."""
 from datetime import datetime, timezone
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 import math
 from pathlib import Path
 import sqlite3
+import tempfile
 import threading
 
 from .freshness import timestamp
@@ -59,8 +60,12 @@ class WeekHistory:
         self.lock = threading.Lock()
         self.games, self.through = {}, None
 
-    def read(self, db):
-        """Bring the view up to date; the caller holds the lock."""
+    def read(self, db, copy=None):
+        """Bring the view up to date; the caller holds the lock. A local copy, when given, supplies the first read."""
+        if self.through is None and copy is not None:
+            self.read(copy)
+        # Read before the rows, so rows of other weeks added meanwhile are at worst scanned again.
+        newest = db.execute(f"SELECT MAX(rowid) FROM {self.table}").fetchone()[0] or 0
         if self.through is None:
             # The primary-key index locates the week, then rows are read in storage order rather than one seek each.
             low, high = db.execute(f"SELECT MIN(rowid), MAX(rowid) FROM {self.table} WHERE season=? AND week=?", self.scope).fetchone()
@@ -78,7 +83,8 @@ class WeekHistory:
             del item["rowid"]
             item["analysis"] = json.loads(item["analysis"]) if item["analysis"] else None
             self.games.setdefault(item["event"], MarketHistory()).add(item)
-        self.through = max((row["rowid"] for row in rows), default=start)
+        # Later weeks' rows are skipped too, or an older week would rescan all of them on every check.
+        self.through = max([start, newest, *(row["rowid"] for row in rows)])
 
     def rows(self, db, after):
         # The unary plus keeps SQLite on the rowid scan instead of the primary-key index.
@@ -92,6 +98,7 @@ class LineTracker:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock, self.histories = threading.Lock(), {}
         self.selection_lock, self.selections = threading.Lock(), {}
+        self.copy_directory = None
         with closing(self.connect()) as db, db:
             for table in MARKET_TABLES.values():
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table} (season INTEGER, week INTEGER, event TEXT, home TEXT, away TEXT, book TEXT, book_id TEXT, line REAL, observed_at TEXT, url TEXT, source_sha256 TEXT, analysis TEXT, forecast_issued_at TEXT, PRIMARY KEY(season, week, event, book_id, observed_at))")
@@ -99,6 +106,24 @@ class LineTracker:
     def connect(self):
         # Slow network storage can hold a write lock past SQLite's five-second default.
         db = sqlite3.connect(self.path, timeout=30)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def copy_locally(self):
+        """Keep a local copy for each view's first read; the ledger itself stays the only place rows are written.
+
+        On network storage a first read makes thousands of small requests and took close to a minute; one
+        sequential copy takes seconds. SQLite's backup holds a read lock, so the copy is never half-written.
+        """
+        directory = tempfile.TemporaryDirectory(prefix="nfl-lines-")
+        with closing(self.connect()) as source, closing(sqlite3.connect(Path(directory.name) / "lines.sqlite3")) as target:
+            source.backup(target)
+        self.copy_directory = directory
+
+    def connect_copy(self):
+        if self.copy_directory is None:
+            return None
+        db = sqlite3.connect(Path(self.copy_directory.name) / "lines.sqlite3")
         db.row_factory = sqlite3.Row
         return db
 
@@ -116,17 +141,18 @@ class LineTracker:
         """The first directional pick per game, else its first analyzed quote, else its first quote."""
         with self.selection_lock:
             through, best = self.selections.get(season, (0, {}))
-            with closing(self.connect()) as db:
-                for row in db.execute("SELECT rowid AS rowid, * FROM observations WHERE rowid>? AND +season=?", (through, season)):
-                    through = max(through, row["rowid"])
-                    key = row["week"], row["event"]
-                    analysis = json.loads(row["analysis"]) if row["analysis"] else None
-                    rank = 0 if analysis and analysis.get("lean") in {"Over", "Under"} else 1 if analysis else 2
-                    order = rank, row["observed_at"], row["book_id"]
-                    if key not in best or order < best[key][0]:
-                        item = dict(row)
-                        del item["rowid"]
-                        best[key] = order, item
+            for connect in ((self.connect_copy, self.connect) if not through and self.copy_directory else (self.connect,)):
+                with closing(connect()) as db:
+                    for row in db.execute("SELECT rowid AS rowid, * FROM observations WHERE rowid>? AND +season=?", (through, season)):
+                        through = max(through, row["rowid"])
+                        key = row["week"], row["event"]
+                        analysis = json.loads(row["analysis"]) if row["analysis"] else None
+                        rank = 0 if analysis and analysis.get("lean") in {"Over", "Under"} else 1 if analysis else 2
+                        order = rank, row["observed_at"], row["book_id"]
+                        if key not in best or order < best[key][0]:
+                            item = dict(row)
+                            del item["rowid"]
+                            best[key] = order, item
             self.selections[season] = through, best
             return [dict(best[key][1]) for key in sorted(best)]
 
@@ -169,7 +195,9 @@ class LineTracker:
             for table, season, week in sorted({(MARKET_TABLES[market], row["season"], row["week"]) for market, _, row, *_ in prepared}):
                 history = self.history(table, season, week)
                 with history.lock:
-                    history.read(db)
+                    copy = self.connect_copy() if history.through is None else None
+                    with closing(copy) if copy else nullcontext():
+                        history.read(db, copy)
             for market, field, row, game, projection, issued, outcomes, eligible, _ in prepared:
                 row[field] = self.market_summary(market, row, game, observed, projection, issued, outcomes, eligible)
         return payload

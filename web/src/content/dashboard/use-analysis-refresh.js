@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
+// Kept between tab switches so the status line does not vanish and reappear.
+let lastStatus = null;
+
 export function useAnalysisRefresh(week) {
   const endpoint = new URL("./api/refresh", window.location.href).href;
-  const [job, setJob] = useState({ state: "idle", message: "" });
+  const [job, setJob] = useState(lastStatus ?? { state: "idle", message: "" });
   const [busy, setBusy] = useState(false);
-  const observed = useRef({});
+  const observed = useRef(lastStatus ?? {});
   const running = job.state === "running";
   useEffect(() => {
     let active = true;
@@ -15,7 +18,7 @@ export function useAnalysisRefresh(week) {
         const next = await response.json();
         if (!active) return;
         const previous = observed.current;
-        observed.current = next;
+        observed.current = lastStatus = next;
         setJob(next);
         if ((previous.state === "running" && next.state !== "running") || (next.state === "complete" && previous.runId !== next.runId))
           window.dispatchEvent(new Event("nfl:refresh-scores"));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {combineWeeks,performanceHref,validatePerformance} from "../web/src/content/performance/performance.mjs";
+import {combineWeeks,nextViewUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
 
 test("season rates use game counts rather than averaging weekly rates",()=>{
   const metrics = combineWeeks([{wins:1,losses:0,decided:1,probabilityGames:1,brier:.04,logLoss:.2},{wins:1,losses:8,decided:9,probabilityGames:9,brier:.5,logLoss:1.2}]);
@@ -40,4 +40,17 @@ test("refresh rejects incomplete, wrong-season and duplicate performance evidenc
   queries["performance-picks"].rows = [];
   queries["performance-summary"].rows[0].recorded=1;
   assert.throws(()=>validatePerformance(value,2026));
+});
+
+test("switching tabs in place keeps the week, order and other settings",()=>{
+  const games = "https://johnnyd-ai-api.azurewebsites.net/nfl/?view=1&tab=dashboard&week=16&order=latest";
+  const props = nextViewUrl(games,"props"), season = nextViewUrl(props,"performance");
+  assert.deepEqual([games,props,season].map(viewFromUrl),["games","props","performance"]);
+  assert.equal(new URL(season).searchParams.get("week"),"16");
+  assert.equal(nextViewUrl(season,"games"),games);
+  assert.equal(viewFromUrl("https://x.test/?page=other"),"games");
+});
+
+test("a tab switch without a week falls back to a full page load",()=>{
+  assert.equal(nextViewUrl("https://x.test/nfl/?page=performance","games"),null);
 });

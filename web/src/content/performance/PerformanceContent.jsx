@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Button, DataComponent, DataTable, EvidenceChart, chartConfigEntries, Dialog, SortableItem, SortableRegion, useDataApp } from "../../data-app-public.jsx";
 import { combineWeeks, performanceHref, pickKinds, statusNames } from "./performance.mjs";
+import { switchView } from "./use-nfl-view.js";
 import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 import "./performance.css";
 
@@ -10,7 +11,11 @@ const time = (value,precision) => !value ? "Not recorded" : precision === "date"
 const outcome = row => row.status === "final" ? row.correct ? "Won" : "Lost" : statusNames[row.status];
 
 export function NflViews({active}) {
-  return <nav className="nfl-view-nav" aria-label="NFL views">{[["games","Games"],["performance","Season performance"],["props","Props"]].map(([view,label])=><a key={view} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
+  // Plain clicks switch in place; opening in a new tab keeps the real link.
+  const open = (event,view) => {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && switchView(view)) event.preventDefault();
+  };
+  return <nav className="nfl-view-nav" aria-label="NFL views">{[["games","Games"],["performance","Season performance"],["props","Props"]].map(([view,label])=><a key={view} onClick={event=>open(event,view)} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
 }
 
 function Chart({id,title,queryId,rows,spec,description}) {
@@ -38,7 +43,7 @@ export function PerformanceContent() {
     matchup:`${r.away} at ${r.home}`,choice:r.pick ? `${r.pick}${r.line!=null ? ` ${r.line}` : ""}` : "No saved pick",
     confidence:percent(r.probability),result:outcome(r),score:r.homeScore == null ? "—" : `${r.awayScore}–${r.homeScore}`,
     issueLabel:time(r.issuedAt,r.issuePrecision),revisionLabel:r.kind==="winner" && r.revisionCount ? `${r.latestPick} · ${percent(r.latestProbability)} (${r.revisionCount} revisions)` : "—"}));
-  return <div className="nfl-performance"><NflViews active="performance" />
+  return <div className="nfl-performance"><div className="nfl-toolbar"><NflViews active="performance" /></div>
     <div className="nfl-performance-heading"><div><h2>Season performance</h2><p>{snapshot.period?.season} regular season · Recorded picks only</p></div><Button onClick={()=>window.dispatchEvent(new Event("nfl:refresh-scores"))}>Refresh results</Button></div>
     {ready && snapshot.nflFeed?.status==="unavailable" && <p className="nfl-performance-warning" role="status">{snapshot.nflFeed.error}</p>}
     {!ready ? <KickoffLoader title="Loading season performance" error={snapshot.nflFeed?.error} /> : <>

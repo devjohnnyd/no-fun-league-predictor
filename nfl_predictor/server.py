@@ -193,6 +193,17 @@ class SeasonFeeds:
         from .performance import SeasonPerformance
         self.performance_feed = SeasonPerformance(self)
 
+    def warm(self):
+        """Do the slow first reads before visitors arrive. Every step is optional: a failure only leaves a slower first load."""
+        for name, step in (("line history copy", self.line_tracker.copy_locally), ("current week", lambda: self.feed(self.current_week()).get()),
+                           ("season performance", self.performance_feed.get)):
+            started = time.monotonic()
+            try:
+                step()
+                log.info("Warmed %s in %.1fs", name, time.monotonic() - started)
+            except Exception:
+                log.exception("Could not warm %s", name)
+
     def feed(self, week):
         if not valid_week(week):
             raise ValueError("Invalid NFL week")

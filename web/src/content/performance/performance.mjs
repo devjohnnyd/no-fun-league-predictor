@@ -17,6 +17,19 @@ export function performanceHref(view, location=window.location) {
   return `?${view === "games" ? "" : `page=${view}&`}${week ? `week=${encodeURIComponent(week)}&` : ""}view=1&tab=dashboard`;
 }
 
+export function viewFromUrl(href) {
+  const page = new URL(href).searchParams.get("page");
+  return page === "performance" || page === "props" ? page : "games";
+}
+
+/** The same page showing another tab, or null when the week is unknown and the server has to choose it. */
+export function nextViewUrl(href, view) {
+  const url = new URL(href);
+  if (!url.searchParams.get("week")) return null;
+  if (view === "games") url.searchParams.delete("page"); else url.searchParams.set("page", view);
+  return url.href;
+}
+
 export function validatePerformance(next, season) {
   if (next?.season !== season || !Number.isFinite(Date.parse(next.generatedAt))) throw new Error("Performance feed scope or timestamp is invalid.");
   for (const key of ["performance-picks","performance-summary","performance-weeks","performance-calibration"])

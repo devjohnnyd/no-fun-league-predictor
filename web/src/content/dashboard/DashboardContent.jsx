@@ -3,6 +3,7 @@ import { Button, DataComponent, Dialog, Icon, SortableItem, SortableRegion, useD
 import { PLAYOFF_ROUNDS, cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, predictionLabel, roundChance, sourceAgeLabel, spreadLabel, totalRecord, weekLabel } from "./football.mjs";
 import { useAnalysisRefresh } from "./use-analysis-refresh.js";
 import { NflViews, PerformanceContent } from "../performance/PerformanceContent.jsx";
+import { useNflView } from "../performance/use-nfl-view.js";
 import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 
 function MarketTotal({ total, state }) {
@@ -202,8 +203,8 @@ function BrochureCard({ rows, teams, onDetails }) {
 }
 
 export function DashboardContent() {
-  const page = new URL(window.location.href).searchParams.get("page");
-  return page === "performance" ? <PerformanceContent /> : <MatchupsContent view={page === "props" ? "props" : "games"} />;
+  const view = useNflView();
+  return view === "performance" ? <PerformanceContent /> : <MatchupsContent view={view} />;
 }
 
 function MatchupsContent({ view }) {

@@ -1,6 +1,7 @@
 import copy
 from datetime import datetime, timezone
 import json
+import sqlite3
 from pathlib import Path
 import tempfile
 import unittest
@@ -59,6 +60,41 @@ class LineTrackingTests(unittest.TestCase):
         restarted = LineTracker(self.store.path)
         self.store, before = restarted, latest
         self.assertEqual(self.observe("2026-11-16T13:40:00Z"), before)
+
+    def test_local_copy_gives_the_same_history_and_later_rows_come_from_the_ledger(self):
+        for minute in (10, 11, 12):
+            self.observe(f"2026-11-16T13:{minute}:00Z")
+        warmed, plain = LineTracker(self.store.path), LineTracker(self.store.path)
+        warmed.copy_locally()
+        self.store = plain
+        self.observe("2026-11-16T13:13:00Z")
+        read, original = [], WeekHistory.rows
+        with mock.patch.object(WeekHistory, "rows", lambda view, db, after: read.append(original(view, db, after)) or read[-1]):
+            self.store = warmed
+            latest = self.observe("2026-11-16T13:14:00Z")
+        # Per market: the first three from the copy, then only the two newer ones from the ledger.
+        self.assertEqual({len(rows) for rows in read if rows}, {3, 2})
+        self.store = LineTracker(self.store.path)
+        self.assertEqual(self.observe("2026-11-16T13:14:00Z"), latest)
+        self.assertEqual(latest["historyObservationCount"], 5)
+        self.assertEqual(warmed.original_selections(2026), plain.original_selections(2026))
+
+    def test_out_of_order_rows_after_a_local_copy_still_rebuild(self):
+        self.observe("2026-11-16T13:00:00Z")
+        self.store = LineTracker(self.store.path)
+        self.store.copy_locally()
+        self.store.import_rows([{**self.store.export_rows()[0], "line": 40.5, "observed_at": "2026-11-16T12:30:00Z"}])
+        self.assertEqual(self.observe("2026-11-16T13:10:00Z")["firstObservedLine"], 40.5)
+        self.assertEqual(self.store.original_selections(2026)[0]["line"], 40.5)
+
+    def test_an_older_week_does_not_rescan_later_weeks(self):
+        self.observe("2026-11-16T13:00:00Z")
+        base = {**dict.fromkeys(OBSERVATION_COLUMNS), "season": 2026, "week": 18, "event": "9", "home": "BAL", "away": "LAC", "book": "A", "book_id": "A", "line": 40.0}
+        self.store.import_rows([{**base, "observed_at": f"2026-12-30T0{hour}:00:00Z"} for hour in range(5)])
+        self.observe("2026-11-16T13:01:00Z")
+        view = next(v for (table, _, week), v in self.store.histories.items() if table == "observations" and week != 18)
+        with sqlite3.connect(self.store.path) as db:
+            self.assertEqual(view.through, db.execute("SELECT MAX(rowid) FROM observations").fetchone()[0])
 
     def test_rows_imported_out_of_order_rebuild_the_first_line(self):
         self.assertEqual(self.observe("2026-11-16T13:00:00Z")["firstObservedLine"], 42.5)

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { isTemporalField } from "./source-provenance.js";
 import { validateMatchupRefresh } from "./content/dashboard/football.mjs";
 import { validatePerformance } from "./content/performance/performance.mjs";
+import { useNflView } from "./content/performance/use-nfl-view.js";
 
 const queryUpdateProperties = {
   queryId: { type: "string" },
@@ -209,12 +210,15 @@ export function useDataApp(snapshot, {
   const refreshPending = useRef(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(null);
+  const nflView = useNflView();
+  const feedTimes = useRef({});
+  const bundledAt = useRef(snapshot.generatedAt);
   // User-requested NFL extension for separately hosted, same-origin score feeds.
   // Native Sites loading, data inspection and presentation state are retained.
   useEffect(() => {
     const config = snapshot.extensions?.nflLiveFeed;
     if (hosted || !config?.endpoint) return;
-    const performance = new URL(window.location.href).searchParams.get("page") === "performance";
+    const performance = nflView === "performance";
     const endpoint = new URL(performance ? "./performance.json" : config.endpoint, window.location.href);
     if (endpoint.origin !== window.location.origin) return;
     const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
@@ -222,9 +226,11 @@ export function useDataApp(snapshot, {
     endpoint.searchParams.set("week", String(week));
     let active = true;
     let inFlight = null;
-    let loaded = false;
+    // Each feed keeps its own clock, so switching tabs never compares scores with performance results.
+    const feed = performance ? "performance" : `week-${week}`;
+    let loaded = feed in feedTimes.current;
     let retry;
-    let sourceTime = week === snapshot.period?.week ? Date.parse(snapshot.generatedAt || 0) : 0;
+    let sourceTime = feedTimes.current[feed] ?? (week === snapshot.period?.week ? Date.parse(bundledAt.current || 0) : 0);
     const load = async (event) => {
       if (!active || inFlight || document.hidden) return;
       const controller = new AbortController();
@@ -242,7 +248,7 @@ export function useDataApp(snapshot, {
           if (nextTime < sourceTime) throw new Error("Performance feed is older than the displayed analysis.");
           if (!active) return;
           loaded = true;
-          sourceTime = nextTime;
+          sourceTime = feedTimes.current[feed] = nextTime;
           const performanceQueries = Object.fromEntries(Object.entries(next.queries).filter(([key]) => key.startsWith("performance-")));
           const nextQueries = { ...queriesRef.current, ...performanceQueries };
           queriesRef.current = nextQueries;
@@ -267,7 +273,7 @@ export function useDataApp(snapshot, {
         if (brochure && (!Array.isArray(brochure.rows) || brochure.rows.some(row => !ids.includes(row.eventId))))
           throw new Error("Brochure feed does not match this week's games.");
         loaded = true;
-        sourceTime = nextTime;
+        sourceTime = feedTimes.current[feed] = nextTime;
         const nextQueries = { ...queriesRef.current, matchups: query, ...(brochure ? {brochure} : {}) };
         queriesRef.current = nextQueries;
         setQueries(nextQueries);
@@ -297,7 +303,7 @@ export function useDataApp(snapshot, {
       document.removeEventListener("visibilitychange", visible);
     };
   }, [hosted, snapshot.extensions?.nflLiveFeed?.endpoint, snapshot.extensions?.nflLiveFeed?.intervalMs,
-    snapshot.period?.season, snapshot.period?.week, onSnapshotChange]);
+    snapshot.period?.season, snapshot.period?.week, onSnapshotChange, nflView]);
   const refresh = useCallback(() => {
     if (!hosted || !queryDataStore?.live || snapshot.refresh !== "live") return Promise.reject(new Error("Live refresh is unavailable."));
     if (refreshPending.current) return refreshPending.current;
