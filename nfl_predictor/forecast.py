@@ -12,9 +12,9 @@ from .freshness import check_pregame, timestamp
 from .market import aligned_consensus, csv_quotes, elo_probability, espn_quotes
 from .model import design
 from .research import model_probabilities
-from .sources import fetch_json, games_from_scoreboard
+from .sources import fetch_scoreboard, games_from_scoreboard
 from .storage import clean, read_json, sha256, write_new
-from .weeks import dataset_for, is_playoff, load_scoreboard
+from .weeks import dataset_for, is_playoff
 
 
 def contributions(artifact, frame):
@@ -58,7 +58,7 @@ def issue(dataset_path, venues_path, research_path, prepared_path, output, final
     live_receipt = None
     output.mkdir(parents=True)
     if verify_live:
-        live, live_receipt = load_scoreboard(prepared["season"], prepared["week"], lambda url: fetch_json(url, output / "issue-scoreboard.json"))
+        live, live_receipt = fetch_scoreboard(prepared["season"], prepared["week"], output / "issue-scoreboard.json")
         current_games = {g["event_id"]: g for g in games_from_scoreboard(live)}
         now = datetime.now(timezone.utc)
     forecasts, blocked = [], []

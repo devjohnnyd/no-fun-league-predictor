@@ -65,6 +65,26 @@ def depth_quarterbacks(payload, team_id):
         for injury in p.get("injuries", [])]} for p in entries]
 
 
+def fetch_scoreboard(season, week, path):
+    """Finding the Super Bowl can take two requests; only the answer that is used is saved."""
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(path)
+    attempts = []
+    def load(url):
+        attempt = path.with_name(f"{path.stem}-attempt-{len(attempts) + 1}{path.suffix}")
+        attempts.append(attempt)
+        payload, receipt = fetch_json(url, attempt)
+        return payload, {**receipt, "attempt": len(attempts)}
+    try:
+        payload, receipt = load_scoreboard(season, week, load)
+        attempts[receipt.pop("attempt") - 1].rename(path)
+        return payload, receipt
+    finally:
+        for attempt in attempts:
+            attempt.unlink(missing_ok=True)
+
+
 def fetch_json(url, path):
     path = Path(path)
     if path.exists():
@@ -142,7 +162,7 @@ def refresh(season, week, output, event_ids=None):
     if output.exists():
         raise FileExistsError("Choose a new run directory")
     output.mkdir(parents=True)
-    payload, receipt = load_scoreboard(season, week, lambda url: fetch_json(url, output / "scoreboard.json"))
+    payload, receipt = fetch_scoreboard(season, week, output / "scoreboard.json")
     games = games_from_scoreboard(payload)
     now = datetime.now(timezone.utc)
     from zoneinfo import ZoneInfo

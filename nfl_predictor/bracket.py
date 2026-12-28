@@ -88,16 +88,16 @@ class Season:
         return result
 
 
+# ESPN's letters: playoff berth, wild card, division, and division with the first-round bye.
+CLINCHED = {"x": range(1, 8), "y": range(5, 8), "z": range(1, 5), "*": range(1, 2)}
+
+
 def agrees(seeds, official):
-    for league in seeds.values():
-        for place, team in enumerate(league, 1):
-            if official[team]["clinched"] == "e":
-                return False
     field = {team: place for league in seeds.values() for place, team in enumerate(league, 1)}
     for team, row in official.items():
-        if row["clinched"] in {"x", "y", "z", "*"} and team not in field:
+        if row["clinched"] == "e" and team in field:
             return False
-        if row["clinched"] in {"y", "z", "*"} and field[team] > 4:
+        if row["clinched"] in CLINCHED and field.get(team) not in CLINCHED[row["clinched"]]:
             return False
     return True
 
@@ -148,8 +148,17 @@ class Matchups:
     def home_chance(self, week, home, away, bye=False):
         key = week, home, away, bye
         if key not in self.cache:
-            released = self.released.get((week, home, away))
-            self.cache[key] = released if released is not None else self.estimate(week, home, away, bye)
+            released, reversed_pairing = self.released.get((week, home, away)), self.released.get((week, away, home))
+            if released is not None:
+                chance = released
+            elif week != LAST_WEEK:
+                chance = self.estimate(week, home, away, bye)
+            elif reversed_pairing is not None:
+                chance = 1 - reversed_pairing
+            else:
+                # The Super Bowl's home team is only a label, so neither conference may gain from being listed first.
+                chance = (self.estimate(week, home, away, bye) + 1 - self.estimate(week, away, home, bye)) / 2
+            self.cache[key] = chance
         return self.cache[key]
 
     def estimate(self, week, home, away, bye):

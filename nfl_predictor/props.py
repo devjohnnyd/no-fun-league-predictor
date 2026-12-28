@@ -17,6 +17,7 @@ from .freshness import timestamp
 from .prop_model import MIN_GAMES, OPPORTUNITY, STATS, UsageHistory, factors, load_players, over_probability, project
 from .sources import ESPN
 from .storage import read_json, sha256
+from .weeks import all_games
 
 log = logging.getLogger(__name__)
 BOOK = "Bovada"
@@ -221,6 +222,12 @@ def box_value(summary, espn_id, stat):
     return total if appeared else None
 
 
+def box_score_ready(summary):
+    """A game can be final before its player tables are published; an empty table is not a player who sat out."""
+    teams = summary.get("boxscore", {}).get("players", [])
+    return len(teams) == 2 and all(any(a.get("stats") for table in team.get("statistics", []) for a in table.get("athletes", [])) for team in teams)
+
+
 def grade(pick, value):
     if value is None:
         return "No action"
@@ -265,7 +272,10 @@ class PropBook:
         for pick in in_force(self.batches(season, week)):
             if self.key(pick) in done or pick["eventId"] not in finished:
                 continue
-            value = box_value(json.loads(get(f"{ESPN}/summary?event={pick['eventId']}")), pick["espnId"], pick["stat"])
+            summary = json.loads(get(f"{ESPN}/summary?event={pick['eventId']}"))
+            if not box_score_ready(summary):
+                continue
+            value = box_value(summary, pick["espnId"], pick["stat"])
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("INSERT OR IGNORE INTO results VALUES (?, ?, ?, ?, ?, ?)",
                            (season, week, self.key(pick), grade(pick, value), value, datetime.now(timezone.utc).isoformat()))
@@ -304,15 +314,22 @@ def player_directory(players, frame, season):
     return {key: value for key, value in found.items() if key not in clash}
 
 
+def missing_team_games(frame, dataset, season, week):
+    """Completed earlier games whose player lines are not published yet."""
+    published = set(frame.loc[frame.season.eq(season), ["week", "team"]].itertuples(index=False, name=None))
+    return [(g["week"], g[side]) for g in all_games(dataset) if g["season"] == season and g["week"] < week and g.get("home_score") is not None
+            for side in ("home_team", "away_team") if (g["week"], g[side]) not in published]
+
+
 class PropService:
     def __init__(self, state_dir, model_path=ROOT / "data/models/props-2026.json", incentive_dir=ROOT / "data/incentives", get=None):
         self.state, self.get = Path(state_dir), get or fetch
         self.book, self.model_path, self.incentive_dir = PropBook(self.state / "props.sqlite3"), Path(model_path), Path(incentive_dir)
 
-    def player_file(self, season, now):
-        """One download a day per season; the current season keeps changing."""
+    def player_file(self, season, now, again=False):
+        """One download a day per season, unless that copy turned out to lack a finished game."""
         path = self.state / "props" / f"players-{season}-{now.date().isoformat()}.csv"
-        if not path.is_file():
+        if again or not path.is_file():
             data = self.get(PLAYER_FILES.format(season))
             path.parent.mkdir(parents=True, exist_ok=True)
             temporary = path.with_suffix(".tmp")
@@ -334,10 +351,14 @@ class PropService:
             return None
         paths = [self.player_file(year, now) for year in (season - 1, season)]
         frame = load_players(paths)
+        if missing_team_games(frame, dataset, season, week):
+            paths[-1] = self.player_file(season, now, again=True)
+            frame = load_players(paths)
+        missing = missing_team_games(frame, dataset, season, week)
+        if missing:
+            raise ValueError(f"Player statistics still lack {len(missing)} completed team games")
         # nflverse numbers postseason games 19 to 22, matching this project's playoff weeks.
         history, directory = UsageHistory(frame), player_directory(dataset["players"], frame, season)
-        if frame[frame.season.eq(season)].week.max() < week - 1:
-            raise ValueError("Player statistics do not include last week yet")
         incentive_path, incentives = self.incentive_dir / f"{season}.json", {}
         if incentive_path.is_file():
             for entry in read_json(incentive_path)["incentives"]:
@@ -371,6 +392,9 @@ class PropService:
             rows += found
             for reason, count in missed.items():
                 skipped[reason] = skipped.get(reason, 0) + count
+        if not priced:
+            # A sportsbook outage says nothing about the saved picks, so they stay as they are.
+            return None
         issued = datetime.now(timezone.utc)
         rows = [r for r in rows if timestamp(r["kickoff"]) > issued]
         batch = {"issuedAt": issued.isoformat(), "picks": choose(rows), "gamesPriced": priced, "gamesUpcoming": len(upcoming), "considered": len(rows), "skipped": skipped,

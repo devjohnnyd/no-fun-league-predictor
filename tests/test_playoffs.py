@@ -1,13 +1,17 @@
+import json
 import random
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 from nfl_predictor.automation import planned_jobs
-from nfl_predictor.bracket import Season, agrees, official_standings, play_out, simulate
+from nfl_predictor.bracket import Matchups, Season, agrees, official_standings, play_out, simulate
 from nfl_predictor.dataset import replace_season
 from nfl_predictor.live import coverage
 from nfl_predictor.server import WeekFeed, current_week, playoff_record
+from nfl_predictor.sources import fetch_scoreboard
 from nfl_predictor.standings import DIVISION
 from nfl_predictor.totals import spread_projection
 from nfl_predictor.weeks import POSTSEASON_TABLES, dataset_for, load_scoreboard, scoreboard_scopes, split_postseason, valid_week, week_label
@@ -118,6 +122,36 @@ def official():
     return {team: {"seed": place, "clinched": "e" if place > 7 else "x"} for league in teams.values() for place, team in enumerate(league, 1)}
 
 
+class SavedScoreboardTests(unittest.TestCase):
+    def test_second_super_bowl_lookup_saves_only_the_answer_used(self):
+        def answer(request, timeout):
+            week = 5 if "week=5" in request.full_url else 4
+            found = {} if week == 5 else {"season": {"year": 2026, "type": 3}, "week": {"number": 4}, "events": [event("sb", "Super Bowl LXI")]}
+            return Reply(json.dumps(found).encode())
+        with tempfile.TemporaryDirectory() as folder, patch("nfl_predictor.sources.urlopen", answer):
+            path = Path(folder) / "scoreboard.json"
+            payload, receipt = fetch_scoreboard(2026, 22, path)
+            self.assertEqual([e["id"] for e in payload["events"]], ["sb"])
+            self.assertIn("week=4", receipt["url"])
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["scoreboard.json"])
+            with self.assertRaises(FileExistsError):
+                fetch_scoreboard(2026, 22, path)
+
+
+class Reply:
+    def __init__(self, content):
+        self.content = content
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self):
+        return self.content
+
+
 class BracketTests(unittest.TestCase):
     def test_reseeding_byes_and_neutral_final(self):
         seeds = {"AFC": [f"A{i}" for i in range(1, 8)], "NFC": [f"N{i}" for i in range(1, 8)]}
@@ -150,6 +184,22 @@ class BracketTests(unittest.TestCase):
         self.assertTrue(agrees(seeds, clinched))
         clinched[seeds["AFC"][0]]["clinched"] = "e"
         self.assertFalse(agrees(seeds, clinched))
+
+    def test_clinch_letters_match_espn(self):
+        seeds = Season([]).seeds(random.Random(1))
+        for letter, allowed in (("x", range(1, 8)), ("y", range(5, 8)), ("z", range(1, 5)), ("*", [1])):
+            for place, team in enumerate(seeds["NFC"], 1):
+                table = {t: {"seed": 1, "clinched": letter if t == team else None} for t in DIVISION}
+                self.assertEqual(agrees(seeds, table), place in allowed, (letter, place))
+
+    def test_super_bowl_home_label_gives_no_edge(self):
+        matchups = Matchups.__new__(Matchups)
+        matchups.cache, matchups.released = {}, {}
+        matchups.estimate = lambda week, home, away, bye: .6
+        self.assertAlmostEqual(matchups.home_chance(22, "BUF", "SF"), .5)
+        self.assertEqual(matchups.home_chance(21, "BUF", "KC"), .6)
+        matchups.cache, matchups.released = {}, {(22, "SF", "BUF"): .7}
+        self.assertAlmostEqual(matchups.home_chance(22, "BUF", "SF"), .3)
 
     def test_head_to_head_breaks_a_tie(self):
         table = Season([("BUF", "MIA", 1.), ("NE", "BUF", 1.), ("MIA", "NYJ", 1.)])

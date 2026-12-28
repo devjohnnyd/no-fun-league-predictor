@@ -6,7 +6,7 @@ import unittest
 import pandas as pd
 
 from nfl_predictor.prop_model import STATS, UsageHistory, over_probability
-from nfl_predictor.props import PropBook, american, box_value, choose, estimate, grade, implied, in_force, parse_quotes, person, reachable_incentives
+from nfl_predictor.props import PropBook, PropService, american, box_value, choose, estimate, grade, implied, in_force, parse_quotes, person, reachable_incentives
 
 
 def pick(player="A", kickoff="2026-12-28T18:00:00Z", **extra):
@@ -61,7 +61,18 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([p["player"] for p in in_force(batches)], ["Early", "New"])
 
 
+OTHER_TEAM = {"statistics": [{"name": "receiving", "keys": ["receptions", "receivingYards"], "athletes": [{"athlete": {"id": "2"}, "stats": ["1", "9"]}]}]}
+
+
 class GradingTests(unittest.TestCase):
+    def test_a_late_box_score_leaves_the_pick_pending(self):
+        with tempfile.TemporaryDirectory() as folder:
+            book = PropBook(Path(folder) / "props.sqlite3")
+            book.save(2026, 16, {"issuedAt": "2026-12-28T12:00:00+00:00", "picks": [pick()]})
+            for players in ([], [{"statistics": []}, {"statistics": []}], [OTHER_TEAM]):
+                book.settle(2026, 16, [{"event_id": "9", "completed": True}], lambda url: json.dumps({"boxscore": {"players": players}}))
+                self.assertEqual(book.view(2026, 16)["picks"][0]["result"], "Pending")
+
     def test_won_lost_push_and_no_action(self):
         self.assertEqual(grade(pick(), 51), "Won")
         self.assertEqual(grade(pick(side="Under"), 51), "Lost")
@@ -89,7 +100,7 @@ class GradingTests(unittest.TestCase):
             def get(url):
                 calls.append(url)
                 return json.dumps({"boxscore": {"players": [{"statistics": [{"name": "receiving", "keys": ["receptions", "receivingYards"], "athletes": [
-                    {"athlete": {"id": "1"}, "stats": ["6", "88"]}]}]}]}})
+                    {"athlete": {"id": "1"}, "stats": ["6", "88"]}]}]}, OTHER_TEAM]}})
             book.settle(2026, 16, [{"event_id": "9", "completed": False}], get)
             self.assertEqual(calls, [])
             for _ in range(2):
@@ -143,6 +154,46 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(skipped, {"injury designation": 1, "not the projected quarterback": 1, "player not matched": 1})
         rows, _ = estimate(stats, self.history, directory, quotes[:1], game, forecast, {}, {}, 2026, 10)
         self.assertEqual(rows[0]["chance"], rows[0]["chanceWithoutIncentive"])
+
+
+class RefreshTests(unittest.TestCase):
+    """The service against fake downloads; week 2 is being priced and week 1 is complete."""
+    COLUMNS = "player_id,player_display_name,position,season,week,season_type,game_id,team,opponent_team,passing_yards,attempts,completions,passing_tds,rushing_yards,carries,receiving_yards,receptions,targets,rushing_tds,receiving_tds"
+
+    def service(self, folder, downloads):
+        def lines(*teams):
+            return "\n".join([self.COLUMNS, *(f"p{t},Player {t},WR,2026,1,REG,g,{t},XXX,0,0,0,0,0,0,50,5,7,0,0" for t in teams)]).encode()
+        files = [lines(*teams) for teams in downloads]
+        self.calls = []
+        def get(url):
+            self.calls.append(url)
+            if "stats_player" in url:
+                return files.pop(0) if "2026" in url else (self.COLUMNS + "\npOLD,Old,WR,2025,1,REG,g,DET,XXX,0,0,0,0,0,0,50,5,7,0,0").encode()
+            return b"[]"
+        model = Path(folder) / "model.json"
+        model.write_text('{"model": {}}')
+        return PropService(Path(folder), model, Path(folder), get)
+
+    def refresh(self, service):
+        dataset = {"players": [], "schedule": [{"season": 2026, "week": 1, "home_team": "DET", "away_team": "NYG", "home_score": 20}]}
+        batches = [{"season": 2026, "week": 2, "issued_at": "2026-09-15T00:00:00+00:00", "forecast": [{"espn_id": "9", "spread_projection": {}, "total_projection": {}}]}]
+        batches[0]["forecast"][0].update(spread_projection={"x": 1}, total_projection={"x": 1})
+        games = [{"event_id": "9", "state": "pre", "kickoff": "2099-09-20T17:00:00Z", "home_name": "Lions", "away_name": "Giants"}]
+        return service.refresh(2026, 2, dataset, batches, games)
+
+    def test_an_incomplete_player_file_is_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.refresh(self.service(folder, [("DET",), ("DET", "NYG")]))
+            self.assertEqual(sum("2026" in url for url in self.calls if "stats_player" in url), 2)
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "lack 1 completed"):
+            self.refresh(self.service(folder, [("DET",), ("DET",)]))
+
+    def test_no_prices_keeps_the_saved_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = self.service(folder, [("DET", "NYG")])
+            service.book.save(2026, 2, {"issuedAt": "2026-09-15T12:00:00+00:00", "picks": [pick(kickoff="2099-09-20T17:00:00Z")]})
+            self.assertIsNone(self.refresh(service))
+            self.assertEqual(len(service.book.view(2026, 2)["picks"]), 1)
 
 
 if __name__ == "__main__":
