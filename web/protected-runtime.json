@@ -111,7 +111,7 @@
     "src/components/CustomBlockHost.jsx": "b7bfec00a46435291b07d32ff39a2ec65e309aa532902fd94e9b1c72a8994a32",
     "src/components/DashboardAsk.jsx": "14b706f7cdd93d615fc8b2a03cd6111e5341a906d1332f705106bef19eb8c8ce",
     "src/components/DashboardTabs.jsx": "5490439c56960f12f62cc99bdadcb8d24e60707a0aa901b3225346fb8b1f5f5b",
-    "src/components/DataAppChrome.jsx": "22cd2fcd5b22ad2695b35701416b875f9b1349988e00b4d6c5ea6c30b845d12a",
+    "src/components/DataAppChrome.jsx": "24963741618df72769fab742d022c1794b5d1b0e616233767736d854707eb478",
     "src/components/DataAppErrorState.jsx": "aa751c09d31271631db70e67e88a85e33fd06c8f479c028f4a902d025d4ef287",
     "src/components/DataAppHandoffDialog.jsx": "3bd1db7e4c0a5804d2dbed3625b096f3b25b1d4dc8441e8817a278355faea2bb",
     "src/components/DataAppLoadingContent.jsx": "bcfec0818ea0c90f75697f35a0f8e5d3b649314ad9daaadaabfecb945d6a3483",
