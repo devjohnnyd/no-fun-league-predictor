@@ -96,9 +96,10 @@ class WeekFeed:
         self.lock = threading.Lock()
         self.soon_lock, self.updating = threading.Lock(), None
 
-    def get(self):
+    def get(self, force=False):
+        """Current scores; `force` fetches even when the last ones are recent, without holding up get_soon."""
         with self.lock:
-            if self.cached is None or not self.updated or time.monotonic() - self.updated >= self.ttl:
+            if force or self.cached is None or not self.updated or time.monotonic() - self.updated >= self.ttl:
                 manifest = fetch_week(self.season, self.week)
                 actual = {str(g["event_id"]): (normalize_team(g["home"]), normalize_team(g["away"])) for g in manifest["games"]}
                 missing = self.expected_games.keys() - actual.keys()

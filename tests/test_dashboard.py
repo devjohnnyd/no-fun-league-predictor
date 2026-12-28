@@ -54,6 +54,19 @@ class DashboardTests(unittest.TestCase):
                 feed.get()
         self.assertEqual(feed.cached["generatedAt"], self.manifest["retrieved_at"])
 
+    def test_an_analysis_fetches_fresh_scores_without_making_visitors_wait(self):
+        feed = WeekFeed(2026, 10, self.metadata, [self.batch], ttl=30)
+        with patch("nfl_predictor.server.fetch_week", return_value=self.manifest) as fetch:
+            feed.get()
+            before = feed.updated
+            feed.get(force=True)
+            self.assertEqual(fetch.call_count, 2)
+        self.assertGreaterEqual(feed.updated, before)
+        with patch("nfl_predictor.server.fetch_week", side_effect=RuntimeError("Unavailable")):
+            with self.assertRaises(RuntimeError):
+                feed.get(force=True)
+            self.assertEqual(feed.get_soon()["generatedAt"], self.manifest["retrieved_at"])
+
     def test_forced_refresh_works_right_after_the_machine_starts(self):
         feed = WeekFeed(2026, 10, self.metadata, [self.batch], ttl=30)
         with patch("nfl_predictor.server.time.monotonic", return_value=5.), patch("nfl_predictor.server.fetch_week", return_value=self.manifest) as fetch:

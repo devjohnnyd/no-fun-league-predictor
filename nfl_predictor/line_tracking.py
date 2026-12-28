@@ -43,7 +43,8 @@ class MarketHistory:
         self.count += 1
 
     def dump(self):
-        return {"count": self.count, "first": self.first, "picked": self.picked, "changed": self.changed, "last": self.last,
+        """A copy taken under the week's lock: rows added while it is being written must not appear in it."""
+        return {"count": self.count, "first": dict(self.first), "picked": dict(self.picked), "changed": list(self.changed), "last": dict(self.last),
                 "order": self.order, "teams": sorted(self.teams)}
 
     @classmethod
@@ -120,7 +121,8 @@ class LineTracker:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock, self.histories = threading.Lock(), {}
         self.selection_lock, self.selections = threading.Lock(), {}
-        self.copy_directory = None
+        self.copy_lock, self.copy_directory = threading.Lock(), None
+        self.retry_at = 0.
         self.views_path, self.saved_at = self.path.with_name(f"{self.path.stem}-views.json"), None
         with closing(self.connect()) as db, db:
             for table in MARKET_TABLES.values():
@@ -137,11 +139,15 @@ class LineTracker:
 
         On network storage a first read makes thousands of small requests and took close to a minute; one
         sequential copy takes seconds. SQLite's backup holds a read lock, so the copy is never half-written.
+        It is made once: readers may be using it, so it is never replaced.
         """
-        directory = tempfile.TemporaryDirectory(prefix="nfl-lines-")
-        with closing(self.connect()) as source, closing(sqlite3.connect(Path(directory.name) / "lines.sqlite3")) as target:
-            source.backup(target)
-        self.copy_directory = directory
+        with self.copy_lock:
+            if self.copy_directory is not None:
+                return
+            directory = tempfile.TemporaryDirectory(prefix="nfl-lines-")
+            with closing(self.connect()) as source, closing(sqlite3.connect(Path(directory.name) / "lines.sqlite3")) as target:
+                source.backup(target)
+            self.copy_directory = directory
 
     def connect_copy(self):
         if self.copy_directory is None:
@@ -215,6 +221,16 @@ class LineTracker:
             self.copy_locally()
 
     def maintain(self, season, weeks, every=900):
+        """Upkeep between line checks. After a failure it rests, so it cannot keep the ledger busy during games."""
+        if time.monotonic() < self.retry_at:
+            return
+        try:
+            self.fill_and_save(season, weeks, every)
+        except Exception:
+            self.retry_at = time.monotonic() + every
+            raise
+
+    def fill_and_save(self, season, weeks, every):
         """Work out at most one unopened week per call, and save now and then, so later starts have little left to read."""
         filled = False
         for week in weeks:

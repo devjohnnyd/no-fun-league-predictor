@@ -24,7 +24,8 @@ class AnalysisRefreshTests(unittest.TestCase):
             self.assertIn("1 prior game", job.status["message"])
             manager.install.assert_not_called()
             release.assert_not_called()
-            feed.get.assert_called_once()
+            feed.get.assert_called_once_with(force=True)
+            self.assertNotEqual(feed.updated, 0)
 
     def test_success_installs_a_new_batch_after_all_refresh_steps(self):
         with TemporaryDirectory() as folder:

@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import copy
 from datetime import datetime, timezone
 import json
@@ -125,6 +127,45 @@ class LineTrackingTests(unittest.TestCase):
         self.restart().load_views()
         self.assertIsNotNone(self.store.history("observations", season, week).through)
         self.assertEqual(self.observe("2026-11-16T13:00:00Z"), expected)
+
+    def test_quotes_added_during_a_save_stay_out_of_the_saved_file(self):
+        self.observe("2026-11-16T13:00:00Z")
+        dumped, original = [], json.dumps
+        def slow_dumps(value, **options):
+            if isinstance(value, dict) and "weeks" in value and not dumped:
+                dumped.append(True)
+                self.game["total_quotes"].append({"line": 43.5, "book": "Book B", "book_id": "B"})
+                self.observe("2026-11-16T13:01:00Z")
+            return original(value, **options)
+        with mock.patch("nfl_predictor.line_tracking.json.dumps", slow_dumps):
+            self.store.save_views()
+        self.assertTrue(dumped)
+        self.restart().load_views()
+        restored = self.observe("2026-11-16T13:02:00Z")
+        self.restart()
+        self.assertEqual(self.observe("2026-11-16T13:02:00Z"), restored)
+        self.assertEqual(restored["historyObservationCount"], 5)
+
+    def test_failed_upkeep_rests_before_trying_again(self):
+        self.observe()
+        with mock.patch.object(self.store, "save_views", side_effect=OSError("disk full")) as save:
+            with self.assertRaises(OSError):
+                self.store.maintain(2026, [10])
+            self.store.maintain(2026, [10])
+            self.assertEqual(save.call_count, 1)
+        self.store.retry_at = 0.
+        self.store.maintain(2026, [10])
+        self.assertTrue(self.store.views_path.is_file())
+
+    def test_the_local_copy_is_made_once_and_never_replaced(self):
+        self.observe()
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: self.store.copy_locally(), range(4)))
+        first = self.store.copy_directory
+        self.store.copy_locally()
+        self.assertIs(self.store.copy_directory, first)
+        with closing(self.store.connect_copy()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM observations").fetchone()[0], 1)
 
     def test_out_of_order_rows_after_a_local_copy_still_rebuild(self):
         self.observe("2026-11-16T13:00:00Z")

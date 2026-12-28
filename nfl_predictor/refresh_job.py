@@ -105,8 +105,7 @@ class AnalysisRefresh:
             from .research import research
             from .totals import research_totals
             feed = self.manager.feed(week)
-            feed.updated = 0
-            feed.get()
+            feed.get(force=True)
             if mode not in {"full", "context"}:
                 raise ValueError("Unknown analysis refresh mode")
             if not self.history_bundles and not getattr(self.manager, "dataset", None):
