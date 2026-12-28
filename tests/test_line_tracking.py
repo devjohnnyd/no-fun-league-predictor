@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from nfl_predictor.market_collection import upkeep_weeks
 from nfl_predictor.line_tracking import OBSERVATION_COLUMNS, LineTracker, WeekHistory
 from nfl_predictor.sources import scoreboard_quotes
 
@@ -148,6 +149,28 @@ class LineTrackingTests(unittest.TestCase):
         self.restart()
         self.assertEqual(self.observe("2026-11-16T13:02:00Z"), restored)
         self.assertEqual(restored["historyObservationCount"], 5)
+
+    def test_upkeep_prepares_upcoming_weeks_so_a_restart_reads_none_of_their_lines(self):
+        base = {**dict.fromkeys(OBSERVATION_COLUMNS), "season": 2026, "event": "9", "home": "BAL", "away": "LAC", "book": "A", "book_id": "A", "line": 40.0}
+        self.store.import_rows([{**base, "week": week, "observed_at": f"2026-12-28T0{hour}:00:00Z"} for week in (16, 17) for hour in range(5)])
+
+        def rows_read_for_week_17(weeks):
+            self.store.views_path.unlink(missing_ok=True)
+            tracker = LineTracker(self.store.path)
+            for _ in weeks:
+                tracker.maintain(2026, weeks, every=0)
+            started = LineTracker(self.store.path)
+            started.load_views()
+            read, original = [], WeekHistory.rows
+            view = started.history("observations", 2026, 17)
+            with mock.patch.object(WeekHistory, "rows", lambda view, db, after: read.append(original(view, db, after)) or read[-1]), sqlite3.connect(started.path) as db:
+                db.row_factory = sqlite3.Row
+                view.read(db)
+            return sum(map(len, read)), view.games["9"].count
+        self.assertEqual(rows_read_for_week_17([16, 15]), (5, 5))  # The earlier order: a restart reads next week from the slow ledger.
+        self.assertEqual(rows_read_for_week_17(upkeep_weeks(16)), (0, 5))
+        self.assertEqual(upkeep_weeks(16)[:4], [16, 17, 18, 19])
+        self.assertEqual(sorted(upkeep_weeks(16)), list(range(1, 23)))
 
     def test_failed_upkeep_rests_before_trying_again(self):
         self.observe()

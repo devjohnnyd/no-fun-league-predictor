@@ -9,7 +9,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from .freshness import timestamp
-from .weeks import all_games
+from .weeks import LAST_WEEK, all_games
 
 UTC = timezone.utc
 log = logging.getLogger(__name__)
@@ -38,6 +38,11 @@ def collection_interval(rows, now):
         hours = (min(upcoming) - now).total_seconds() / 3600
         return 60 if hours <= 2 else 300 if hours <= 24 else 900
     return 900
+
+
+def upkeep_weeks(current):
+    """This week, then upcoming ones, whose lines are already being collected, then finished ones."""
+    return [current, *range(current + 1, LAST_WEEK + 1), *range(current - 1, 0, -1)]
 
 
 class MarketCollection:
@@ -88,7 +93,7 @@ class MarketCollection:
                 self.error = "Background line collection interrupted; retrying shortly."
             try:
                 current = self.manager.current_week()
-                self.manager.line_tracker.maintain(self.manager.season, [current, *range(current - 1, 0, -1)])
+                self.manager.line_tracker.maintain(self.manager.season, upkeep_weeks(current))
             except Exception:
                 log.exception("Line view upkeep failed; the next start may be slower")
             self.stop_event.wait(30)
