@@ -1,12 +1,12 @@
-# Weekly over/under tracking
+# Game cards, spreads and totals
 
-## Point spreads and the weekly toss-up
+Every game is always shown, earliest kickoff first. A card has the teams, kickoff or score, and three picks (winner, spread, total) with one mark each: Won, Lost, Push, Tie, Pending or No pick. The mark grades the first saved pregame pick at its own line; a later pregame revision that disagrees is named beside it. A starting-quarterback change is the only warning on a card. Everything else is in **Details**.
+
+## Point spreads
 
 Every matchup shows its point spread when the provider has a quote. The spread model projects home score minus away score from historical team, quarterback and game features. Its training excludes the target week. Rolling 2024 errors calibrate the projected margin distribution and 2025 margin error is reported beside a historical mean baseline. These comparisons measure score-margin error. Cover probabilities are experimental.
 
 The first directional spread pick keeps its original line even if the quote or projection changes. A push occurs when the selected team's final score plus its spread equals the opponent's score. The weekly record counts wins, losses, pushes and pending picks. Game details show when each line and pick were observed.
-
-The toss-up highlights the saved winner projection closest to 50/50 and shows both teams' win probabilities. Before any winner picks are ready, it highlights the tightest available pregame spread as an early watch.
 
 Every NFL game has its own market-total selection, including Thursday and other non-Sunday games. The optional three-game printed card remains a separate fixed-line contest view. No brochure is required for the full slate.
 
@@ -16,15 +16,15 @@ The week selector loads any regular-season week from the reviewed season schedul
 
 **Refresh data & analysis** fetches scores/lines immediately, then starts one background job: download current-season public statistics, rebuild with the historical source bundle, refresh QBs/injuries/staff/weather, fit chronological winner and total models, and save new pregame revisions. Progress and blocking reasons appear in the UI. One-minute score/line polling does not automatically retrain. Full refresh requires `serve --history-bundle data/raw/v4-2026-11-15` (or your actual historical source bundle; repeat the flag for additional bundles). Raw downloads, quote history and immutable refresh runs remain local and ignored by Git. Incomplete preceding-week statistics, missing required evidence, stale inputs and passed kickoffs block new picks while preserving existing selections and updated quotes.
 
-## Starting QBs and locked bets
+## Quarterback changes and saved locks
 
-Every game card names the starting QBs the saved pick was built on. When a later input check projects a different starter (a release, benching or injury), the card flags the change even if the model could not release a new forecast, for example because the new QB has no statistics identity yet.
+When a later input check projects a different starter than the saved forecast used, the card names the change even if no new forecast could be released.
 
-**Lock in bets**, below the matchups, records your bets at that moment. Every upcoming unlocked game with a pick is ticked; untick any you are not betting. For each locked game the server freezes its own current view of the game: winner pick and probability, forecast issue time, both starting QBs and their status, designated injuries, kickoff weather, and the latest spread and total with any model lean. Locks are allowed only before kickoff, once per game, and are never rewritten. They live in `locks.sqlite3` beside `lines.sqlite3` in the tracker state directory; back it up with the line ledger.
+The page no longer offers **Lock in bets**. The server's `/api/lock` route and any bets already saved in `locks.sqlite3` are untouched; keep backing that file up with the line ledger.
 
-Afterward the card shows how many things changed since the lock, and Details compares **At lock** with **Now** (or the last pregame view once the game starts). Major changes are ones that could flip a bet: a different starting QB, a flipped pick or lean, or a player newly ruled out. Line moves, probability shifts of 3+ points, wind or temperature swings and other status changes are listed as minor. Final games grade the bet exactly as locked (winner, spread and total at the locked lines) and note whether the latest pregame pick would have done better.
+## Printed parlay cards
 
-Locking requires a password from the `NFL_LOCK_PASSWORD` environment variable on the server (locally before `serve`, or an Azure app setting for the hosted site). Without it, locking is off. The password is never stored in Git; the browser remembers it locally after the first successful lock.
+`python -m nfl_predictor parlay --card work/cards/CARD.json --week-feed SAVED-live-week.json` grades a printed card of fixed spreads and totals: numbered sides, a minimum number of picks, and ties that lose when the card says so. It also shows the side the saved pregame forecast favored at each printed line. Card files are personal, so keep them under the ignored `work/` directory. Never commit them or add them to a feed. Individual chances must not be multiplied into a chance of a perfect card.
 
 ## Your Week 10 choices
 

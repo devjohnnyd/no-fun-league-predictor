@@ -1,41 +1,11 @@
-export function filterGames(rows, { status = "all", slate = "all", search = "" } = {}) {
-  const text = search.trim().toLocaleLowerCase();
-  return rows.filter(row => (status === "all" || row.state === status) && (slate === "all" || row.slateEligible) &&
-    (!text || `${row.homeName} ${row.awayName} ${row.homeCode} ${row.awayCode}`.toLocaleLowerCase().includes(text)));
-}
-export function orderedGames(rows, mode = "live") {
-  const rank = { in: 0, pre: 1, post: 2, unknown: 3 };
-  return [...rows].sort((a, b) => {
-    if (mode === "live" && rank[a.state] !== rank[b.state]) return (rank[a.state] ?? 3) - (rank[b.state] ?? 3);
-    if (mode === "confidence" && a.pickProbability !== b.pickProbability) return (b.pickProbability ?? -1) - (a.pickProbability ?? -1);
-    return Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.eventId.localeCompare(b.eventId);
-  });
-}
-export function gameSummary(rows) {
-  const decided = rows.filter(row => row.originalCorrect != null);
-  return { games: rows.length, live: rows.filter(row => row.state === "in").length,
-    upcoming: rows.filter(row => row.state === "pre").length, decided: decided.length,
-    wins: decided.filter(row => row.originalCorrect === true).length,
-    losses: decided.filter(row => row.originalCorrect === false).length };
+/** Every game, earliest kickoff first. Status never moves a game. */
+export function orderedGames(rows) {
+  return [...rows].sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.eventId.localeCompare(b.eventId));
 }
 export function spreadLabel(row, homeLine, side = "Home") {
   if (homeLine == null) return "Line unavailable";
   const line = side === "Away" ? -homeLine : homeLine;
   return `${side === "Away" ? row.awayCode : row.homeCode} ${line === 0 ? "PK" : line > 0 ? `+${line}` : line}`;
-}
-export function weeklyTossUp(rows) {
-  const chronological = orderedGames(rows, "kickoff");
-  const forecasts = chronological.filter(row => Number.isFinite(row.homeProbability) && row.homeProbability >= 0 && row.homeProbability <= 1 && row.pick);
-  if (forecasts.length) {
-    const row = forecasts.reduce((closest, game) =>
-      Math.abs(game.homeProbability - .5) < Math.abs(closest.homeProbability - .5) ? game : closest);
-    return { row, forecastCount: forecasts.length };
-  }
-  const quoted = chronological.filter(row => row.state === "pre" && row.marketSpread?.quoteStatus === "pregame" && Number.isFinite(row.marketSpread.latestLine));
-  if (!quoted.length) return null;
-  const row = quoted.reduce((closest, game) =>
-    Math.abs(game.marketSpread.latestLine) < Math.abs(closest.marketSpread.latestLine) ? game : closest);
-  return { row, forecastCount: 0, quoteCount: quoted.length };
 }
 export function totalRecord(rows, owner = "model") {
   const chosen = rows.filter(row => owner === "user" ? Boolean(row.userPick) : row.analysis && row.analysis.lean !== "Even");
@@ -46,6 +16,50 @@ export function totalRecord(rows, owner = "model") {
     pending: chosen.filter(row => row.actualOutcome == null).length,
     unavailable: rows.filter(row => owner === "user" ? !row.userPick : !row.analysis).length,
     abstentions: owner === "model" ? rows.filter(row => row.analysis?.lean === "Even").length : 0 };
+}
+const percent = value => value == null ? null : Math.round(value * 100);
+const settled = (row, market, outcome) => market?.correct === true ? "Won" : market?.correct === false ? "Lost" : outcome === "Push" ? "Push" :
+  row.state === "pre" || row.state === "in" ? "Pending" : "Not graded";
+
+/**
+ * The three picks a card shows. Each is the pick that counts toward the record; when a later
+ * pregame revision disagrees before kickoff, `now` names it instead of silently replacing the graded pick.
+ */
+export function cardPicks(row) {
+  const winner = row.originalPick || row.pick;
+  const winnerChance = row.originalHomeProbability ?? row.homeProbability;
+  const picks = [{ kind: "winner", label: "Winner", text: winner || null,
+    chance: winner && winnerChance != null ? percent(Math.max(winnerChance, 1 - winnerChance)) : null,
+    status: row.tied ? "Tie" : settled(row, { correct: row.originalCorrect }),
+    now: row.state === "pre" && winner && row.pick !== winner ? `${row.pick} ${percent(row.pickProbability)}%` : null }];
+  const markets = [["spread", "Spread", row.marketSpread, ["home_cover_probability", "away_cover_probability"], (line, lean) => spreadLabel(row, line, lean)],
+    ["total", "Total", row.marketTotal, ["over_probability", "under_probability"], (line, lean) => `${lean} ${line}`]];
+  for (const [kind, label, market, chances, describe] of markets) {
+    const pick = market?.originalPick, latest = market?.analysis;
+    const chosen = pick && pick.lean !== "Even";
+    picks.push({ kind, label, text: chosen ? describe(market.originalLine, pick.lean) : null,
+      chance: chosen ? percent(Math.max(...chances.map(key => pick[key]))) : null,
+      status: settled(row, market, market?.actualOutcome),
+      now: row.state === "pre" && chosen && latest && latest.lean !== "Even" && latest.lean !== pick.lean ? describe(market.latestLine, latest.lean) : null });
+  }
+  return picks.map(pick => pick.text ? pick : { ...pick, status: "No pick", now: null });
+}
+
+/** One plain record per bet type, counted from exactly what the cards show. */
+export function pickRecords(rows) {
+  const picks = rows.flatMap(cardPicks);
+  return ["winner", "spread", "total"].map(kind => {
+    const mine = picks.filter(pick => pick.kind === kind);
+    const count = status => mine.filter(pick => pick.status === status).length;
+    return { kind, label: { winner: "Winners", spread: "Spreads", total: "Totals" }[kind],
+      wins: count("Won"), losses: count("Lost"), pushes: count("Push") + count("Tie"), pending: count("Pending") };
+  });
+}
+
+export function changedQuarterbacks(row) {
+  const then = { home: { name: row.homeQb }, away: { name: row.awayQb } };
+  return ["away", "home"].filter(side => row.currentQbs?.[side]?.name && then[side]?.name && row.currentQbs[side].name !== then[side].name)
+    .map(side => ({ team: row[side + "Code"], before: then[side].name, now: row.currentQbs[side].name }));
 }
 export function kickoffLabel(value) {
   const date = new Date(value);

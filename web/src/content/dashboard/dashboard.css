@@ -1,6 +1,6 @@
 .nfl-dashboard { padding-block:12px 36px; }
 .nfl-dashboard * { box-sizing:border-box; }
-.nfl-week-toolbar,.nfl-feed-controls,.nfl-filter-controls,.nfl-secondary-controls { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.nfl-week-toolbar,.nfl-feed-controls { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
 .nfl-week-toolbar { justify-content:space-between; margin-bottom:26px; }
 .nfl-week-label { display:flex; align-items:center; gap:14px; }
 .nfl-week-label strong { font-size:24px; letter-spacing:-.8px; }
@@ -9,17 +9,8 @@
 .nfl-feed-dot { width:6px; height:6px; border-radius:50%; background:var(--positive); }
 .nfl-feed-label.is-stale .nfl-feed-dot { background:#b57e25; }
 .nfl-feed-warning { font-size:13px; padding:12px 16px; border:1px solid color-mix(in srgb,#b57e25 30%,var(--border)); background:color-mix(in srgb,#b57e25 5%,var(--background)); border-radius:12px; margin-bottom:20px; }
-.nfl-overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid var(--border); border-radius:20px; background:var(--surface); margin-bottom:32px; padding:22px 8px; }
-.nfl-overview>div { display:flex; flex-direction:column; gap:8px; padding-inline:22px; border-right:1px solid var(--border); }
-.nfl-overview>div:last-child { border:0; }
-.nfl-overview span { color:var(--secondary); font-size:12px; font-weight:500; }
-.nfl-overview strong { font-size:32px; font-weight:650; letter-spacing:-1.2px; line-height:1.1; font-variant-numeric:tabular-nums; }
-.nfl-overview small { font-size:11px; color:var(--secondary); }
 .nfl-live-count { color:var(--negative); }
-.nfl-secondary-controls { justify-content:space-between; margin:16px 0 20px; }
-.nfl-search { flex:1; max-width:310px; min-width:190px; }
-.nfl-search input { width:100%; font:inherit; font-size:13px; height:38px; padding:0 12px; color:var(--text); background:var(--control); border:1px solid var(--border-strong); border-radius:10px; }
-.nfl-search input:focus-visible,.nfl-details-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.nfl-details-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .nfl-matchup-region { display:block; }
 .nfl-game-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
 .nfl-game { min-width:0; border:1px solid var(--border); border-radius:18px; background:var(--data-card-background); padding:17px 18px 12px; overflow:hidden; transition:box-shadow .2s,border-color .2s; }
@@ -30,28 +21,11 @@
 .nfl-status.state-in { color:var(--negative); background:color-mix(in srgb,var(--negative) 8%,var(--background)); }
 .nfl-status.state-pre { color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,var(--background)); }
 .nfl-live-dot { height:5px; width:5px; background:currentColor; border-radius:50%; animation:nfl-live-pulse 2s infinite; }
-.nfl-kickoff { font-size:10px; color:var(--secondary); line-height:1.4; text-align:right; }
 .nfl-teams { display:flex; flex-direction:column; gap:13px; }
 .nfl-team { display:flex; align-items:center; gap:11px; min-width:0; }
-.nfl-logo-well { height:48px; width:48px; flex:0 0 48px; display:grid; place-items:center; border-radius:13px; background:var(--muted); padding:3px; }
-.nfl-logo-well img { display:block; width:42px; height:42px; object-fit:contain; }
-.nfl-team-identity { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1; }
 .nfl-team-name { font-size:14px; font-weight:550; line-height:1.25; overflow-wrap:anywhere; }
-.nfl-team-code { font-size:10px; letter-spacing:.4px; color:var(--secondary); }
 .nfl-score { min-width:32px; text-align:right; font-size:28px; font-weight:550; font-variant-numeric:tabular-nums; letter-spacing:-1px; }
 .nfl-team.is-winner .nfl-score,.nfl-team.is-winner .nfl-team-name { font-weight:750; }
-.nfl-prediction { margin-top:18px; padding-top:13px; border-top:1px solid var(--border); min-height:49px; }
-.nfl-pick-line { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; }
-.nfl-pick-line strong { font-weight:700; }
-.nfl-prediction-stage { color:var(--secondary); margin-left:5px; font-size:10px; }
-.nfl-confidence { font-size:15px; font-variant-numeric:tabular-nums; }
-.nfl-probability-track { height:4px; border-radius:8px; background:var(--muted); overflow:hidden; margin-top:8px; }
-.nfl-probability-track>span { display:block; height:100%; border-radius:8px; min-width:2px; }
-.nfl-no-pick { display:block; color:var(--secondary); font-size:11px; padding-top:4px; }
-.nfl-card-bottom { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:12px; }
-.nfl-result { font-size:10px; color:var(--secondary); }
-.nfl-result.is-correct { color:var(--positive); }
-.nfl-result.is-miss { color:var(--negative); }
 .nfl-details-link { background:none; border:0; padding:5px 0 5px 7px; font:inherit; font-size:10px; font-weight:550; cursor:pointer; color:var(--secondary); white-space:nowrap; }
 .nfl-details-link:hover { color:var(--text); }
 .nfl-footer { display:flex; gap:12px; flex-wrap:wrap; justify-content:space-between; margin-top:25px; color:var(--secondary); font-size:11px; line-height:1.6; }
@@ -74,9 +48,7 @@
 .nfl-detail-section dd { margin:0; text-align:right; }
 .nfl-visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .nfl-section-anchor { display:block; scroll-margin-top:76px; }
-.nfl-mobile-nav,.nfl-total-toggle,.nfl-filter-short,.nfl-detail-actions { display:none; }
-.nfl-status-control { width:auto; }
-.nfl-select-controls { display:flex; align-items:center; gap:12px; }
+.nfl-total-toggle,.nfl-detail-actions { display:none; }
 @keyframes nfl-live-pulse { 50% { opacity:.35; } }
 @media (max-width:1100px) { .nfl-game-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .nfl-team-name { font-size:15px; } }
 @media (max-width:620px) { .nfl-game-grid { grid-template-columns:1fr; gap:14px; } .nfl-week-toolbar { gap:16px; margin-bottom:20px; } .nfl-feed-controls { width:100%; justify-content:space-between; gap:8px; } .nfl-overview { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:22px; padding-block:20px; margin-bottom:24px; } .nfl-overview>div { padding-inline:18px; } .nfl-overview>div:nth-child(2) { border:0; } .nfl-overview strong { font-size:29px; } .nfl-filter-controls { gap:10px; } .nfl-secondary-controls { align-items:flex-start; gap:12px; } .nfl-search { max-width:none; min-width:180px; } .nfl-game { padding:18px 18px 12px; } .nfl-kickoff { font-size:11px; } .nfl-team-name { font-size:15px; } .nfl-score { font-size:30px; } }
@@ -107,7 +79,7 @@
 .nfl-total-user .is-miss { color:var(--negative); }
 .nfl-total-details { width:100%; min-height:44px; margin-top:16px; font-size:13px; }
 .nfl-week-select select { font:inherit; font-size:20px; font-weight:650; min-height:44px; max-width:150px; color:var(--text); background:var(--control); border:1px solid var(--border-strong); border-radius:10px; padding:8px; }
-.nfl-tracking-scope,.nfl-job-status { font-size:13px; line-height:1.6; color:var(--secondary); margin:0 0 20px; }
+.nfl-job-status { font-size:13px; line-height:1.6; color:var(--secondary); margin:0 0 20px; }
 .nfl-job-status { border:1px solid var(--border); border-radius:12px; padding:12px; overflow-wrap:anywhere; }
 .nfl-job-status.is-blocked { border-color:#b57e25; }
 .nfl-market-total { border-top:1px solid var(--border); margin-top:16px; padding-top:14px; font-size:12px; line-height:1.5; }
@@ -117,32 +89,6 @@
 .nfl-market-heading>strong:last-child { font-variant-numeric:tabular-nums; text-align:right; }
 .nfl-market-total .nfl-total-won { color:var(--positive); }
 .nfl-market-total .nfl-total-lost { color:var(--negative); }
-.nfl-toss-up-evidence { margin-bottom:18px; }
-.nfl-toss-up {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);
-  align-items:center;
-  gap:22px;
-  padding:20px clamp(16px,4vw,30px);
-  border:1px solid var(--border);
-  border-left:4px solid var(--accent);
-  border-radius:16px;
-  background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface) 70%);
-}
-.nfl-toss-up h2 { margin:0; font-size:clamp(20px,3vw,27px); line-height:1.15; }
-.nfl-toss-up p { margin:6px 0 0; color:var(--secondary); font-size:13px; }
-.nfl-toss-up-copy .nfl-details-link { margin-top:10px; }
-.nfl-toss-up-teams { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:650; }
-.nfl-toss-up-teams span { display:flex; align-items:center; gap:8px; min-width:0; }
-.nfl-toss-up-teams strong { font-size:20px; font-variant-numeric:tabular-nums; }
-.nfl-toss-up-teams small { color:var(--secondary); }
-.nfl-toss-up-teams img { width:clamp(30px,6vw,44px); height:auto; }
-.nfl-toss-up-track { display:flex; min-height:7px; overflow:hidden; border-radius:999px; background:color-mix(in srgb,var(--accent) 38%,var(--surface)); }
-.nfl-toss-up-track span { background:var(--accent); border-right:2px solid var(--surface); }
-@media(max-width:620px) {
-  .nfl-toss-up { grid-template-columns:1fr; gap:12px; }
-  .nfl-toss-up-teams span { gap:6px; }
-}
 .nfl-history-scroll { max-width:100%; overflow:auto; }
 .nfl-history-scroll table { border-collapse:collapse; width:100%; font-size:12px; }
 .nfl-history-scroll th,.nfl-history-scroll td { padding:8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
@@ -154,41 +100,18 @@
   .nfl-season { font-size:13px; }
   .nfl-feed-label { font-size:12px; }
   .nfl-refresh-button { min-height:44px; font-size:13px; }
-  .nfl-mobile-nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:20px; }
-  .nfl-mobile-nav a { display:flex; align-items:center; justify-content:center; min-height:44px; padding:8px; border:1px solid var(--border-strong); border-radius:10px; background:var(--control); color:var(--text); text-decoration:none; font-size:13px; font-weight:550; }
-  .nfl-mobile-nav a:focus-visible,.nfl-total-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-  .nfl-mobile-nav a:only-child { grid-column:1 / -1; }
-  .nfl-overview { padding:14px 0; row-gap:16px; margin-bottom:18px; border-radius:16px; }
-  .nfl-overview>div { padding-inline:14px; gap:5px; }
-  .nfl-overview span { font-size:12px; line-height:1.4; }
-  .nfl-overview strong { font-size:28px; }
-  .nfl-overview small { font-size:11px; line-height:1.4; }
+  .nfl-total-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
   .nfl-brochure-evidence { margin-bottom:20px; }
   .nfl-total-toggle { display:flex; width:100%; min-height:48px; justify-content:space-between; gap:10px; padding:12px; font-size:12px; text-align:left; }
   .nfl-total-toggle>span:last-child { white-space:nowrap; font-weight:650; }
   .nfl-total-content { display:none; }
   .nfl-total-content.is-expanded { display:block; padding-top:12px; }
   .nfl-total-card p,.nfl-total-note,.nfl-total-empty { font-size:13px; }
-  .nfl-filter-controls { width:100%; gap:10px; }
-  .nfl-status-control { width:100%; }
-  .nfl-filter-full { display:none; }
-  .nfl-filter-short { display:inline; }
-  .nfl-secondary-controls { display:flex; flex-direction:column; align-items:stretch; gap:10px; margin:12px 0 16px; }
-  .nfl-select-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  .nfl-select-trigger { width:100%; font-size:13px; padding-inline:10px; }
-  .nfl-search { width:100%; min-width:0; }
-  .nfl-search input { height:46px; font-size:16px; }
   .nfl-game { padding:16px 16px 10px; }
   .nfl-market-total { font-size:13px; }
   .nfl-market-total small { font-size:12px; }
   .nfl-status { font-size:11px; padding:5px 7px; }
-  .nfl-kickoff { font-size:12px; }
   .nfl-team-name { font-size:16px; line-height:1.35; }
-  .nfl-team-code { font-size:11px; }
-  .nfl-pick-line { font-size:13px; }
-  .nfl-prediction-stage { display:inline-block; font-size:11px; margin-left:4px; }
-  .nfl-confidence { font-size:17px; flex-shrink:0; }
-  .nfl-no-pick,.nfl-result { font-size:12px; line-height:1.5; }
   .nfl-details-link { min-height:44px; min-width:76px; font-size:13px; padding:8px 6px; }
   .nfl-footer { font-size:12px; }
   .nfl-game-dialog { width:min(480px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:min(760px,calc(100dvh - 24px)); }
@@ -201,7 +124,6 @@
   .nfl-detail-close { width:100%; min-height:46px; font-size:14px; }
 }
 @media (max-width:380px) {
-  .nfl-overview>div { padding-inline:12px; }
   .nfl-detail-section dl>div { flex-direction:column; gap:4px; }
   .nfl-detail-section dd { text-align:left; }
 }
@@ -211,38 +133,29 @@
 .nfl-detail-section dd small { display:block; font-size:11px; margin-top:3px; }
 .nfl-input-stale { color:var(--text-secondary); }
 .nfl-history-note { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-/* Starting QBs on each pick and locked bets. */
-.nfl-qb-line { display:grid; gap:3px; margin-top:12px; font-size:12px; line-height:1.4; }
-.nfl-qb-line>span { color:var(--secondary); font-size:11px; }
-.nfl-qb-line strong { font-weight:600; overflow-wrap:anywhere; }
-.nfl-qb-alert,.nfl-lock-changes.is-major { color:#b57e25; font-weight:600; }
-.nfl-lock-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--border); margin-top:16px; padding-top:12px; font-size:12px; }
-.nfl-lock-badge { font-weight:650; }
-.nfl-lock-badge::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:2px; background:var(--accent); vertical-align:1px; }
-.nfl-lock-changes { color:var(--secondary); }
-.nfl-lock-button { min-height:36px; font-size:13px; }
-.nfl-locked-bet h4 { margin:18px 0 6px; font-size:13px; }
-.nfl-lock-table th[scope=row] { font-weight:600; }
-.nfl-lock-table td { white-space:normal !important; min-width:120px; }
-.nfl-lock-table tr.is-changed td:last-child { color:#b57e25; font-weight:600; }
-.nfl-lock-change-list { margin:0; padding-left:18px; font-size:13px; line-height:1.6; }
-.nfl-lock-change-list li.is-major { color:#b57e25; }
-.nfl-lock-result { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
-.nfl-lock-result span { border:1px solid var(--border-strong); border-radius:999px; padding:4px 10px; font-size:12px; font-weight:600; }
-.nfl-lock-result .is-won { color:var(--positive); }
-.nfl-lock-result .is-lost { color:var(--negative); }
-.nfl-lock-hindsight { font-size:13px; }
-.nfl-lock-form dl { display:grid; gap:8px; margin:12px 0; font-size:13px; }
-.nfl-lock-form dl div { display:flex; justify-content:space-between; gap:12px; }
-.nfl-lock-form dt { color:var(--secondary); }
-.nfl-lock-form dd { margin:0; text-align:right; font-weight:600; }
-.nfl-lock-password { display:grid; gap:6px; font-size:13px; }
-.nfl-lock-password input { font:inherit; min-height:44px; padding:8px 10px; color:var(--text); background:var(--control); border:1px solid var(--border-strong); border-radius:10px; }
-.nfl-lock-error { color:var(--negative); font-size:13px; }
-@media (max-width:620px) { .nfl-lock-button { min-height:44px; } }
-.nfl-lock-all { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:24px 0 8px; padding:16px; border:1px solid var(--border-strong); border-radius:var(--card-radius); font-size:13px; color:var(--secondary); }
-.nfl-lock-all .nfl-lock-button { min-height:44px; padding-inline:20px; font-weight:650; }
-.nfl-lock-picks { list-style:none; margin:12px 0; padding:0; display:grid; gap:4px; max-height:46vh; overflow:auto; }
-.nfl-lock-picks label { display:flex; gap:10px; align-items:flex-start; padding:8px 4px; border-bottom:1px solid var(--border); font-size:13px; cursor:pointer; }
-.nfl-lock-picks input { margin-top:3px; width:18px; height:18px; flex:none; }
-.nfl-lock-picks small { display:block; color:var(--secondary); font-size:11px; margin-top:2px; }
+/* Simple cards: teams, score, three picks and one mark each. */
+.nfl-game { padding:14px 16px; }
+.nfl-game-top { margin-bottom:8px; }
+.nfl-when { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--secondary); }
+.nfl-when.state-in { color:var(--negative); font-weight:650; }
+.nfl-teams { gap:8px; }
+.nfl-team img { width:34px; height:34px; flex:none; object-fit:contain; }
+.nfl-team-name { flex:1; min-width:0; font-size:16px; }
+.nfl-at { color:var(--secondary); font-weight:400; }
+.nfl-score { font-size:24px; }
+.nfl-details-link { font-size:13px; min-height:32px; }
+.nfl-picks { list-style:none; margin:12px 0 0; padding:4px 0 0; border-top:1px solid var(--border); }
+.nfl-picks li { display:grid; grid-template-columns:58px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:34px; font-size:14px; }
+.nfl-pick-kind { color:var(--secondary); font-size:13px; }
+.nfl-pick-text span { color:var(--secondary); font-variant-numeric:tabular-nums; }
+.nfl-pick-text small { display:block; color:var(--secondary); font-size:12px; }
+.nfl-mark { font-size:13px; font-weight:650; color:var(--secondary); }
+.nfl-mark.is-won { color:var(--positive); }
+.nfl-mark.is-lost { color:var(--negative); }
+.nfl-mark.is-pending,.nfl-mark.is-no-pick,.nfl-mark.is-not-graded { font-weight:400; }
+.nfl-qb-alert { margin:8px 0 0; font-size:13px; font-weight:600; color:#b57e25; }
+.nfl-records { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:20px; }
+.nfl-records>div { display:grid; gap:2px; }
+.nfl-records span,.nfl-records small { font-size:13px; color:var(--secondary); }
+.nfl-records strong { font-size:26px; font-variant-numeric:tabular-nums; line-height:1.2; }
+@media (max-width:620px) { .nfl-details-link { min-height:44px; } .nfl-game { padding:8px 14px 12px; } }

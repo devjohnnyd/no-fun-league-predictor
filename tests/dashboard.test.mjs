@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterGames, gameSummary, inputFreshness, orderedGames, sourceAgeLabel, spreadLabel, totalRecord, validateMatchupRefresh, weeklyTossUp } from "../web/src/content/dashboard/football.mjs";
+import { cardPicks, changedQuarterbacks, inputFreshness, orderedGames, pickRecords, sourceAgeLabel, spreadLabel, totalRecord, validateMatchupRefresh } from "../web/src/content/dashboard/football.mjs";
 
 test("pregame freshness distinguishes missing, stale and unofficial evidence", () => {
   const now = Date.parse("2026-11-19T22:00:00Z");
@@ -18,19 +18,9 @@ const rows = [
   { eventId: "3", state: "post", kickoff: "2026-11-13T01:15Z", homeName: "Giants", awayName: "Commanders", homeCode: "NYG", awayCode: "WSH", slateEligible: false, originalCorrect: null, pickProbability: null },
 ];
 
-test("toss-up prefers the closest saved winner forecast and falls back to current spreads", () => {
-  const watched = [
-    {...rows[0], state: "pre", marketSpread: {quoteStatus: "pregame", latestLine: -1.5}},
-    {...rows[1], marketSpread: {quoteStatus: "pregame", latestLine: -3}},
-    {...rows[2], marketSpread: {quoteStatus: "last observed pregame", latestLine: 0}},
-  ];
-  assert.equal(weeklyTossUp(watched).row.eventId, "1");
-  watched[0] = {...watched[0], homeProbability: .57, pick: "NYJ"};
-  watched[1] = {...watched[1], homeProbability: .47, pick: "LAC"};
-  assert.equal(weeklyTossUp(watched).row.eventId, "2");
-  assert.equal(weeklyTossUp(watched).forecastCount, 2);
-  assert.equal(spreadLabel(watched[1], -3, "Away"), "LAC +3");
-  assert.equal(spreadLabel(watched[1], 0), "BAL PK");
+test("spread labels name the team that gets the points", () => {
+  assert.equal(spreadLabel(rows[1], -3, "Away"), "LAC +3");
+  assert.equal(spreadLabel(rows[1], 0), "BAL PK");
 });
 
 test("total records separate user picks, model abstentions, pushes and pending games", () => {
@@ -45,18 +35,41 @@ test("total records separate user picks, model abstentions, pushes and pending g
   assert.deepEqual(totalRecord(totals, "user"), { selections: 3, wins: 1, losses: 1, pushes: 1, pending: 0, unavailable: 2, abstentions: 0 });
 });
 
-test("filters intersect and clearing them restores the full population", () => {
-  assert.equal(filterGames(rows, { search: "BUF" }).length, 1);
-  assert.equal(filterGames(rows, { slate: "sunmon" }).length, 2);
-  assert.equal(filterGames(rows, { status: "pre", search: "Bills" }).length, 0);
-  assert.equal(filterGames(rows, {}).length, 3);
-});
-test("pending games and games without picks cannot become losses", () => {
-  assert.deepEqual(gameSummary(rows), { games: 3, live: 0, upcoming: 1, decided: 1, wins: 1, losses: 0 });
-});
-test("live-first ordering does not mutate source rows", () => {
-  assert.equal(orderedGames(rows)[0].eventId, "2");
+test("games stay in kickoff order whatever their status", () => {
+  assert.deepEqual(orderedGames(rows).map(row => row.eventId), ["3", "1", "2"]);
+  assert.deepEqual(orderedGames(rows.map(row => row.eventId === "2" ? {...row, state:"in"} : row)).map(row => row.eventId), ["3", "1", "2"]);
   assert.equal(rows[0].eventId, "1");
+});
+
+const graded = {
+  eventId:"9", state:"post", kickoff:"2026-12-27T18:00Z", homeCode:"BAL", awayCode:"CLE", pick:"CLE", pickProbability:.52, homeProbability:.48,
+  originalPick:"BAL", originalHomeProbability:.594, originalCorrect:true,
+  marketSpread:{originalPick:{lean:"Home",home_cover_probability:.52,away_cover_probability:.42},originalLine:-3,latestLine:-2.5,correct:null,actualOutcome:"Push"},
+  marketTotal:{originalPick:{lean:"Over",over_probability:.6,under_probability:.38},originalLine:40.5,latestLine:41,correct:false,actualOutcome:"Under"},
+};
+test("each card pick shows the graded selection with exactly one mark", () => {
+  assert.deepEqual(cardPicks(graded).map(({text, chance, status}) => [text, chance, status]),
+    [["BAL",59,"Won"], ["BAL -3",52,"Push"], ["Over 40.5",60,"Lost"]]);
+});
+test("a later pregame revision is named without replacing the graded pick", () => {
+  const upcoming = {...graded, state:"pre", originalCorrect:null, marketSpread:{...graded.marketSpread,actualOutcome:null,analysis:{lean:"Away"}}, marketTotal:null};
+  const [winner, spread, total] = cardPicks(upcoming);
+  assert.deepEqual([winner.text, winner.now, winner.status], ["BAL", "CLE 52%", "Pending"]);
+  assert.deepEqual([spread.now, spread.status], ["CLE +2.5", "Pending"]);
+  assert.deepEqual([total.text, total.status], [null, "No pick"]);
+  assert.equal(cardPicks({...upcoming, state:"unknown"})[0].status, "Not graded");
+  assert.equal(cardPicks({...graded, tied:true, originalCorrect:null})[0].status, "Tie");
+});
+test("records count exactly what the cards show", () => {
+  const records = Object.fromEntries(pickRecords([graded, {...graded, state:"pre", originalCorrect:null, marketTotal:null}]).map(r => [r.kind, r]));
+  assert.deepEqual([records.winner.wins, records.winner.losses, records.winner.pending], [1, 0, 1]);
+  assert.deepEqual([records.spread.pushes, records.spread.losses], [2, 0]);
+  assert.deepEqual([records.total.losses, records.total.pending], [1, 0]);
+});
+test("only a real starting quarterback change raises a warning", () => {
+  const row = {homeCode:"BAL",awayCode:"CLE",homeQb:"A",awayQb:"B",currentQbs:{home:{name:"C"},away:{name:"B"}}};
+  assert.deepEqual(changedQuarterbacks(row), [{team:"BAL",before:"A",now:"C"}]);
+  assert.deepEqual(changedQuarterbacks({...row, currentQbs:{home:{},away:null}}), []);
 });
 test("stale and missing source times stay visibly stale", () => {
   assert.equal(sourceAgeLabel("2026-11-15T18:00Z", Date.parse("2026-11-15T18:03Z")).stale, true);
