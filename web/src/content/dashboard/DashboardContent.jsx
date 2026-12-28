@@ -3,6 +3,7 @@ import { Button, DataComponent, Dialog, Icon, SortableItem, SortableRegion, useD
 import { PLAYOFF_ROUNDS, cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, predictionLabel, roundChance, sourceAgeLabel, spreadLabel, totalRecord, weekLabel } from "./football.mjs";
 import { useAnalysisRefresh } from "./use-analysis-refresh.js";
 import { NflViews, PerformanceContent } from "../performance/PerformanceContent.jsx";
+import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 
 function MarketTotal({ total, state }) {
   if (!total) return <div className="nfl-market-total"><span>Over / under</span><p>Refresh to load available market totals.</p></div>;
@@ -226,7 +227,7 @@ function MatchupsContent() {
   const age = sourceAgeLabel(queries.matchups?.source?.executedAt || snapshot.generatedAt, tick);
   const stale = age.stale || snapshot.nflFeed?.status === "unavailable";
   const requestedWeek = Number(new URL(window.location.href).searchParams.get("week") || snapshot.period?.week);
-  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard nfl-empty" role="status"><strong>Loading {weekLabel(requestedWeek)}…</strong><p>{snapshot.nflFeed?.error || "Checking the complete schedule and available data."}</p><a href="?view=1&tab=dashboard">Return to the saved week</a></div>;
+  if (Number.isInteger(requestedWeek) && requestedWeek >= 1 && requestedWeek <= 22 && requestedWeek !== snapshot.period?.week) return <div className="nfl-dashboard"><KickoffLoader title={`Loading ${weekLabel(requestedWeek)}`} error={snapshot.nflFeed?.error}><a href="?view=1&tab=dashboard">Return to the saved week</a></KickoffLoader></div>;
   return <div className="nfl-dashboard">
     <div className="nfl-toolbar">
       <NflViews active="games" />

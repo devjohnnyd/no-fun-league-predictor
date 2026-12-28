@@ -1,0 +1,22 @@
+.nfl-loader { display:flex; flex-direction:column; align-items:center; text-align:center; padding:36px 16px; color:var(--secondary); border:1px solid var(--border); border-radius:18px; }
+.nfl-loader-field { width:min(320px,100%); height:auto; margin-bottom:18px; overflow:visible; }
+.nfl-loader-field path { fill:none; stroke-linecap:round; }
+.nfl-loader-turf { stroke:var(--positive); stroke-width:2; }
+.nfl-loader-yard { stroke:var(--border-strong); stroke-width:1.5; }
+.nfl-loader-posts { stroke:#e0a82e; stroke-width:4; }
+.nfl-loader-field .nfl-loader-leather { fill:#96502b; stroke:#6d3518; stroke-width:1; }
+.nfl-loader-laces { stroke:#fff; stroke-width:1.4; }
+.nfl-loader-shadow { fill:var(--border-strong); animation:nfl-loader-shadow 2.4s infinite; transform-box:fill-box; transform-origin:center; }
+.nfl-loader-flight { animation:nfl-loader-flight 2.4s linear infinite; transform:translate(40px,0); }
+.nfl-loader-rise { animation:nfl-loader-rise 2.4s infinite; transform:translate(0,99px); }
+.nfl-loader-ball { animation:nfl-loader-spin 2.4s linear infinite; transform:rotate(-70deg); }
+.nfl-loader strong { color:var(--text); font-size:17px; }
+.nfl-loader-line { margin-top:8px; font-size:15px; animation:nfl-loader-line .35s ease-out; }
+.nfl-loader p { max-width:340px; min-height:40px; margin:6px 0 12px; font-size:13px; line-height:1.5; }
+.nfl-loader-time { font-variant-numeric:tabular-nums; }
+@keyframes nfl-loader-flight { 0%,14% { transform:translate(40px,0); } 72%,100% { transform:translate(274px,0); } }
+@keyframes nfl-loader-rise { 0% { transform:translate(0,99px); } 14% { transform:translate(0,99px); animation-timing-function:cubic-bezier(.2,.7,.5,1); } 48% { transform:translate(0,12px); animation-timing-function:cubic-bezier(.5,0,.8,.5); } 72% { transform:translate(0,44px); opacity:1; } 82%,100% { transform:translate(0,50px); opacity:0; } }
+@keyframes nfl-loader-spin { 0% { transform:rotate(-70deg); } 9% { transform:rotate(-84deg); } 14% { transform:rotate(-70deg); } 72%,100% { transform:rotate(1010deg); } }
+@keyframes nfl-loader-shadow { 0%,14% { opacity:1; transform:scale(1); } 26%,94% { opacity:0; transform:scale(.4); } 100% { opacity:1; transform:scale(1); } }
+@keyframes nfl-loader-line { from { opacity:0; transform:translateY(5px); } }
+@media (prefers-reduced-motion:reduce) { .nfl-loader * { animation:none; } }

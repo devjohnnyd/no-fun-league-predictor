@@ -1,3 +1,4 @@
+import { FIRST_LOAD_TIMEOUT, RETRY_DELAY, UPDATE_TIMEOUT, feedErrorMessage } from "./content/shared/first-load.mjs";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { isTemporalField } from "./source-provenance.js";
@@ -221,23 +222,26 @@ export function useDataApp(snapshot, {
     endpoint.searchParams.set("week", String(week));
     let active = true;
     let inFlight = null;
+    let loaded = false;
+    let retry;
     let sourceTime = week === snapshot.period?.week ? Date.parse(snapshot.generatedAt || 0) : 0;
     const load = async (event) => {
       if (!active || inFlight || document.hidden) return;
       const controller = new AbortController();
       inFlight = controller;
-      const timeout = setTimeout(() => controller.abort(), 15000);
+      const timeout = setTimeout(() => controller.abort(), loaded ? UPDATE_TIMEOUT : FIRST_LOAD_TIMEOUT);
       try {
         const requestUrl = new URL(endpoint);
         if (event?.type === "nfl:refresh-scores") requestUrl.searchParams.set("refresh", "1");
         const response = await fetch(requestUrl, { cache: "no-store", credentials: "same-origin", signal: controller.signal });
-        if (!response.ok) throw new Error("Score feed is unavailable. Showing the last successful update.");
+        if (!response.ok) throw Object.assign(new Error("Score feed is unavailable."), { name: "FeedUnavailable" });
         const next = await response.json();
         if (performance) {
           validatePerformance(next, snapshot.period?.season);
           const nextTime = Date.parse(next.generatedAt);
           if (nextTime < sourceTime) throw new Error("Performance feed is older than the displayed analysis.");
           if (!active) return;
+          loaded = true;
           sourceTime = nextTime;
           const performanceQueries = Object.fromEntries(Object.entries(next.queries).filter(([key]) => key.startsWith("performance-")));
           const nextQueries = { ...queriesRef.current, ...performanceQueries };
@@ -262,6 +266,7 @@ export function useDataApp(snapshot, {
         const brochure = next.queries?.brochure;
         if (brochure && (!Array.isArray(brochure.rows) || brochure.rows.some(row => !ids.includes(row.eventId))))
           throw new Error("Brochure feed does not match this week's games.");
+        loaded = true;
         sourceTime = nextTime;
         const nextQueries = { ...queriesRef.current, matchups: query, ...(brochure ? {brochure} : {}) };
         queriesRef.current = nextQueries;
@@ -270,10 +275,12 @@ export function useDataApp(snapshot, {
           nflFeed: { status: "connected", lastSuccessfulSourceAt: next.generatedAt, error: null } }));
       } catch (error) {
         if (active) onSnapshotChange?.(current => ({ ...current,
-          nflFeed: { ...(current.nflFeed || {}), status: "unavailable", error: error.message } }));
+          nflFeed: { ...(current.nflFeed || {}), status: "unavailable", error: feedErrorMessage(error, loaded) } }));
       } finally {
         clearTimeout(timeout);
         inFlight = null;
+        clearTimeout(retry);
+        if (active && !loaded) retry = setTimeout(load, RETRY_DELAY);
       }
     };
     const interval = setInterval(load, Math.max(15000, Math.min(300000, config.intervalMs || 60000)));
@@ -284,6 +291,7 @@ export function useDataApp(snapshot, {
     return () => {
       active = false;
       clearInterval(interval);
+      clearTimeout(retry);
       inFlight?.abort();
       window.removeEventListener("nfl:refresh-scores", load);
       document.removeEventListener("visibilitychange", visible);

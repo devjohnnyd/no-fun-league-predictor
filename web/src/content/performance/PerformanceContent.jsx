@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Button, DataComponent, DataTable, EvidenceChart, chartConfigEntries, Dialog, SortableItem, SortableRegion, useDataApp } from "../../data-app-public.jsx";
 import { combineWeeks, performanceHref, pickKinds, statusNames } from "./performance.mjs";
+import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 import "./performance.css";
 
 const percent = value => value == null ? "—" : `${(100*value).toFixed(1)}%`;
@@ -39,8 +40,8 @@ export function PerformanceContent() {
     issueLabel:time(r.issuedAt,r.issuePrecision),revisionLabel:r.kind==="winner" && r.revisionCount ? `${r.latestPick} · ${percent(r.latestProbability)} (${r.revisionCount} revisions)` : "—"}));
   return <div className="nfl-performance"><NflViews active="performance" />
     <div className="nfl-performance-heading"><div><h2>Season performance</h2><p>{snapshot.period?.season} regular season · Recorded picks only</p></div><Button onClick={()=>window.dispatchEvent(new Event("nfl:refresh-scores"))}>Refresh results</Button></div>
-    {snapshot.nflFeed?.status==="unavailable" && <p className="nfl-performance-warning" role="status">{snapshot.nflFeed.error}</p>}
-    {!ready ? <div className="nfl-performance-empty" role="status">Loading saved picks and verified results…</div> : <>
+    {ready && snapshot.nflFeed?.status==="unavailable" && <p className="nfl-performance-warning" role="status">{snapshot.nflFeed.error}</p>}
+    {!ready ? <KickoffLoader title="Loading season performance" error={snapshot.nflFeed?.error} /> : <>
     <div className="nfl-performance-filters"><label>Record<select aria-label="Performance record" value={kind} onChange={event=>{setKind(event.target.value);setStatus("recorded");setSelected(null);}}>{Object.entries(pickKinds).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>Week<select aria-label="Performance week" value={week} onChange={event=>{setWeek(event.target.value);setSelected(null);}}><option value="all">All weeks</option>{Array.from({length:18},(_,i)=><option key={i+1} value={i+1}>Week {i+1}</option>)}</select></label><span>{source?.executedAt ? `Oldest results check: ${time(source.executedAt)}` : "Result source time unavailable"}</span></div>
     {warnings.length>0 && <div className="nfl-performance-warning" role="status">{warnings.map(message=><p key={message}>{message}</p>)}</div>}
     <SortableRegion id="nfl:performance" variant="freeform" authoredRevision={1} label="Performance blocks">

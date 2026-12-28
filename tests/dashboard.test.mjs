@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { FIRST_LOAD_TIMEOUT, feedErrorMessage, waitNote } from "../web/src/content/shared/first-load.mjs";
 import { cardPicks, changedQuarterbacks, inputFreshness, isUndecided, kickoffLabel, orderedGames, pickRecords, roundChance, sourceAgeLabel, spreadLabel, totalRecord, validateMatchupRefresh, weekLabel } from "../web/src/content/dashboard/football.mjs";
 
 test("pregame freshness distinguishes missing, stale and unofficial evidence", () => {
@@ -115,4 +116,17 @@ test("an unset kickoff time is shown as TBD on its date", () => {
 
 test("round chances never round an uncertain team to certain", () => {
   assert.deepEqual([0, .004, .256, .996, 1].map(roundChance), ["–", "<1%", "26%", ">99%", "100%"]);
+});
+
+test("a slow first load gets a minute and a plain message instead of the browser's abort text", () => {
+  assert.ok(FIRST_LOAD_TIMEOUT >= 60000);
+  const abort = Object.assign(new Error("Fetch is aborted"), {name:"AbortError"});
+  assert.match(feedErrorMessage(abort, false), /Trying again/);
+  assert.match(feedErrorMessage(abort, true), /last successful update/);
+  assert.match(feedErrorMessage(new TypeError("Load failed"), false), /Trying again/);
+  const down = Object.assign(new Error("Score feed is unavailable."), {name:"FeedUnavailable"});
+  assert.match(feedErrorMessage(down, false), /Trying again/);
+  assert.match(feedErrorMessage(down, true), /last successful update/);
+  assert.equal(feedErrorMessage(new Error("Score feed has missing or duplicated games."), false), "Score feed has missing or duplicated games.");
+  assert.notEqual(waitNote(2), waitNote(30));
 });
