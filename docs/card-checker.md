@@ -1,6 +1,6 @@
 # Card checker
 
-The dashboard’s Cards tab, for photographed parlay cards, progressive cards and prop boards. It never places a bet. The tab appears only when the dashboard is opened with the command below: the public site has neither the tab nor photo reading.
+The dashboard’s Cards tab, for photographed parlay cards, progressive cards and prop boards. It never places a bet. The tab appears only where the server says it can read cards: with the command below, or on the hosted site once its password is set (see the johnnydai README).
 
 ```bash
 pip install -e ".[cards]"

@@ -31,7 +31,7 @@ export function viewFromUrl(href) {
   return ["performance", "props", "cards"].includes(page) ? page : "games";
 }
 
-/** Tabs in order. Season performance is hidden for now; its address still opens it. Cards needs the local server. */
+/** Tabs in order. Season performance is hidden for now; its address still opens it. Cards needs a server that can read photos. */
 export function nflTabs(cards) {
   return [["games","Games"],["props","Props"],...(cards ? [["cards","Cards"]] : [])];
 }

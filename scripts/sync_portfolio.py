@@ -24,6 +24,7 @@ def sync(destination, ledger):
         "forecasts/monday-totals.json": "reports/2026-11-16-complete/monday-with-totals/forecast.json",
         "web/index.html": "web/dist/index.html",
         "DATA_LICENSES.md": "DATA_LICENSES.md",
+        "engine/nfl_predictor/card_page.html": "nfl_predictor/card_page.html",
     }
     for path in (ROOT / "nfl_predictor").glob("*.py"):
         files["engine/nfl_predictor/" + path.name] = path.relative_to(ROOT)

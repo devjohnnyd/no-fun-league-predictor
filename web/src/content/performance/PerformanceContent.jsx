@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Button, DataComponent, DataTable, EvidenceChart, chartConfigEntries, Dialog, SortableItem, SortableRegion, useDataApp } from "../../data-app-public.jsx";
 import { choiceLabel, combineWeeks, nflTabs, performanceHref, pickKinds, statusNames } from "./performance.mjs";
-import { hasCards, switchView } from "./use-nfl-view.js";
+import { switchView, useCards } from "./use-nfl-view.js";
 import { KickoffLoader } from "../shared/KickoffLoader.jsx";
 import "./performance.css";
 
@@ -11,11 +11,12 @@ const time = (value,precision) => !value ? "Not recorded" : precision === "date"
 const outcome = row => row.status === "final" ? row.correct ? "Won" : "Lost" : statusNames[row.status];
 
 export function NflViews({active}) {
+  const cards = useCards();
   // Plain clicks switch in place; opening in a new tab keeps the real link.
   const open = (event,view) => {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && switchView(view)) event.preventDefault();
   };
-  return <nav className="nfl-view-nav" aria-label="NFL views">{nflTabs(hasCards()).map(([view,label])=><a key={view} onClick={event=>open(event,view)} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
+  return <nav className="nfl-view-nav" aria-label="NFL views">{nflTabs(cards).map(([view,label])=><a key={view} onClick={event=>open(event,view)} href={performanceHref(view)} target={window.location.hostname === "johnnyd-ai-api.azurewebsites.net" ? "_top" : "_self"} aria-current={active===view ? "page" : undefined}>{label}</a>)}</nav>;
 }
 
 function Chart({id,title,queryId,rows,spec,description}) {

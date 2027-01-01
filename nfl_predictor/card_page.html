@@ -15,8 +15,9 @@ select,input[type=text],input[type=number]{min-height:42px;border:1px solid var(
 .note{color:var(--warn)}.error{color:var(--bad);font-weight:600}.verdict{font-size:26px;font-weight:700;line-height:1.25}.good{color:var(--go)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 10px 8px 0;border-top:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--dim)}ul{padding-left:20px;margin:8px 0}
 @media(max-width:520px){.sides{grid-template-columns:1fr}}
 </style></head><body><main>
-<h1>Card checker</h1><p class="dim">Runs on this computer only. It never places a bet.</p>
-<section id="upload"><h2>1. Add photos</h2>
+<h1>Card checker</h1><p class="dim" id="where">It never places a bet.</p>
+<section id="enter" hidden><h2>Password</h2><form id="door" class="row"><input id="password" type="password" autocomplete="current-password" aria-label="Password" required><button class="main">Open</button></form></section>
+<section id="upload" hidden><h2>1. Add photos</h2>
 <p>One card at a time. Add the back too if it shows payouts or rules.</p>
 <div class="row"><input id="files" type="file" accept="image/*" multiple aria-label="Photos"></div><div id="photos" class="photos"></div>
 <p class="dim"><small>Photos go to Claude to be read, which costs a little API credit. This page does not save them.</small></p>
@@ -26,7 +27,7 @@ select,input[type=text],input[type=number]{min-height:42px;border:1px solid var(
 <p><label><input type="checkbox" id="sure"> I checked this against the card</label></p><button id="score" class="main" disabled>Score it</button></section>
 <section id="result" hidden tabindex="-1"></section></main>
 <script>
-const $=id=>document.getElementById(id);let images=[],draft=null,kind='card',busy=false;
+const $=id=>document.getElementById(id);let images=[],draft=null,kind='card',busy=false,password='';
 // Everything read from a photo is added as text, never as HTML.
 function el(tag,props={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='class')n.className=v;else if(k==='aria')n.setAttribute('aria-label',v);else n[k]=v}n.append(...kids.filter(k=>k!=null));return n}
 const pct=v=>v==null?'—':(100*v).toFixed(1)+'%',signed=v=>v>0?'+'+v:String(v),money=v=>'$'+v.toLocaleString('en-US',{maximumFractionDigits:0});
@@ -35,7 +36,7 @@ function jump(id,tries=20){const page=document.documentElement;
  if(window.parent!==window&&tries&&page.scrollHeight>window.innerHeight+2){setTimeout(()=>jump(id,tries-1),100);return}
  $(id).focus({preventScroll:true});$(id).scrollIntoView({block:'start'})}
 function say(text,bad){$('status').textContent=text;$('status').className=bad?'error':''}
-async function call(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let v;try{v=await r.json()}catch{throw Error('The card checker did not answer. Is it still running?')}if(!r.ok)throw Error(v.error);return v}
+async function call(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json',...(password?{'X-Cards-Password':encodeURIComponent(password)}:{})},body:JSON.stringify(body)}:{});let v;try{v=await r.json()}catch{throw Error('The card checker did not answer. Is it still running?')}if(r.status===401){remember('');door()}if(!r.ok)throw Error(v.error||'Something went wrong. Try again.');return v}
 async function work(text,job){if(busy)return;busy=true;buttons();say(text);try{await job();say('')}catch(e){say(e instanceof TypeError?'The card checker is not running.':e.message,true)}finally{busy=false;buttons()}}
 function buttons(){$('read').disabled=busy||!images.length;$('open').disabled=busy;$('score').disabled=busy||!$('sure').checked}
 function changed(){$('sure').checked=false;$('result').hidden=true;buttons()}
@@ -90,6 +91,12 @@ function progressive(v){const marks=v.picks.flatMap(p=>p.side?p.numbers:[]),eith
   out.push(el('h3',{style:'margin-top:16px'},'Mark these numbers'),el('p',{class:'verdict'},marks.join(', ')));
   if(either.length)out.push(el('p',{},'Plus one from each pair: '+either.map(p=>p.numbers.join(' or ')).join('; ')))}
  out.push(table(['Pick','Sportsbook','Our model','Notes'],v.picks.map(p=>[el('span',{},el('b',{},(p.numbers.length?'#'+p.numbers.join(' or #')+' ':'')+(p.side||(p.blocked?'No pick':'Either side'))+(p.line==null?'':' '+p.line)),el('br'),el('small',{class:'dim'},p.game)),pct(p.book),pct(p.model),[p.blocked,p.disagrees?'Our model leans the other way':null,p.kind==='total'&&!p.blocked?'Counted as a coin flip':null,...p.notes].filter(Boolean).join('. ')])),el('p',{class:'dim'},el('small',{},`${v.note} Forecasts as of ${stamp(v.forecast_as_of)}.`)));$('result').replaceChildren(...out)}
-call('api/saved').then(v=>{if(v.cards.length){$('savedList').append(...v.cards.map(c=>el('option',{value:c,textContent:c.replace('.json','')})));$('saved').hidden=false}}).catch(()=>{});
+// Kept on this device so the password is typed once; some browsers forget it between visits.
+function remember(v){password=v;try{v?localStorage.setItem('nfl-cards',v):localStorage.removeItem('nfl-cards')}catch{}}
+function door(){for(const id of['upload','confirm','result'])$(id).hidden=true;$('enter').hidden=false}
+function ready(){$('enter').hidden=true;$('upload').hidden=false}
+$('door').onsubmit=e=>{e.preventDefault();work('Checking…',async()=>{password=$('password').value;await call('api/enter',{});remember(password);$('password').value='';ready()})};
+call('api/status').then(v=>{if(!v.password){ready();$('where').textContent='Runs on this computer only. It never places a bet.'}else{try{password=localStorage.getItem('nfl-cards')||''}catch{}password?ready():door()}
+ if(v.cards.length){$('savedList').append(...v.cards.map(c=>el('option',{value:c,textContent:c.replace('.json','')})));$('saved').hidden=false}}).catch(()=>say('The card checker is not running.',true));
 if(window.parent!==window)document.documentElement.className='framed';
 </script></body></html>

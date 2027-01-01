@@ -11,6 +11,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 
 from nfl_predictor.card_reader import SCHEMA, PROGRESSIVE_SCHEMA, ReadError, read_board, read_card, read_progressive, recognize
+from nfl_predictor.card_desk import CardDesk
 from nfl_predictor.card_server import CardHandler, Forecasts
 from nfl_predictor.cards import CardError, break_even, centered, payout_return, score, suspect_rows, validate
 from nfl_predictor.longshots import compare, odds_return, validate_offers
@@ -265,9 +266,9 @@ class ServerTests(unittest.TestCase):
         Path(self.folder.name, "sf.png").write_bytes(b"logo")
         self.asked = []
         source = types.SimpleNamespace(get=lambda: live, dashboard=lambda route, week=None: self.asked.append((route, week)) or b"{}")
-        handler = partial(CardHandler, forecasts=source, web=self.folder.name, logos=self.folder.name, cards_dir=self.folder.name, state_dir=self.folder.name,
-                          reader=lambda images, data: self.reads.append(images) or card(),
-                          progressive_reader=lambda images, data: winners(), recognizer=lambda images: self.kind)
+        desk = CardDesk(source.get, self.folder.name, self.folder.name, reader=lambda images, data: self.reads.append(images) or card(),
+                        progressive_reader=lambda images, data: winners(), recognizer=lambda images: self.kind)
+        handler = partial(CardHandler, forecasts=source, desk=desk, web=self.folder.name, logos=self.folder.name)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -295,7 +296,8 @@ class ServerTests(unittest.TestCase):
     def test_dashboard_has_the_cards_tab_and_hosted_data(self):
         self.assertEqual(self.get("/?page=cards")[::2], (302, "/?page=cards&week=17&view=1&tab=dashboard"))
         self.assertNotIn("evil", self.get("/?page=evil")[2])
-        self.assertIn(b'name="nfl-cards"', self.get("/?week=17")[1])
+        self.assertEqual(self.get("/?week=17")[1], b"<html><head></head></html>")
+        self.assertEqual(json.loads(self.get("/cards/api/status")[1]), {"enabled": True, "password": False, "cards": []})
         self.assertIn(b"Card checker", self.get("/cards/")[1])
         self.assertEqual(self.get("/live-week.json?week=16")[0], 200)
         self.assertEqual(self.get("/live-week.json?week=x/../y")[0], 200)

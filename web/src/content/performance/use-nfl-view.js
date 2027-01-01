@@ -12,8 +12,21 @@ const subscribe = notify => {
 /** The open tab, read from the address so reloading, sharing and the Back button all agree. */
 export const useNflView = () => useSyncExternalStore(subscribe, current, () => "games");
 
-/** Only the local card checker's server adds this tag, so the public site never shows a tab it cannot run. */
-export const hasCards = () => Boolean(document.querySelector('meta[name="nfl-cards"]'));
+// The server says whether it can read cards, so a site without the card checker never shows the tab.
+const CARDS = "nfl:cards";
+let cards = null;
+const subscribeCards = notify => {
+  window.addEventListener(CARDS, notify);
+  if (cards === null) {
+    cards = false;
+    fetch(new URL("./cards/api/status", window.location.href), { cache: "no-store" })
+      .then(response => response.ok ? response.json() : {})
+      .then(status => { cards = status.enabled === true; window.dispatchEvent(new Event(CARDS)); })
+      .catch(() => {});
+  }
+  return () => window.removeEventListener(CARDS, notify);
+};
+export const useCards = () => useSyncExternalStore(subscribeCards, () => cards === true, () => false);
 
 const currentWeek = () => new URL(window.location.href).searchParams.get("week");
 /** The requested week as written in the address, or null before the server has chosen one. */

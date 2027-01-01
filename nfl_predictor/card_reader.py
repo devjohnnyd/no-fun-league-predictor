@@ -1,6 +1,8 @@
 """Read photos of a printed parlay card or a prop board with Claude. The result is a draft for a person to confirm, never a scored card."""
 import json
+import logging
 
+log = logging.getLogger(__name__)
 MODEL = "claude-opus-5-6"
 MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -145,6 +147,9 @@ def ask(images, instructions, schema, client=None, effort="high"):
     except (anthropic.AnthropicError, TypeError) as error:
         # The SDK raises these before sending when it finds no credentials.
         raise ReadError("Photo reading is not set up: no Claude sign-in or API key was found") from error
+    usage = getattr(message, "usage", None)
+    if usage:
+        log.info("Card photo request: model=%s in=%s out=%s", message.model, usage.input_tokens, usage.output_tokens)
     if message.stop_reason != "end_turn":
         raise ReadError("Claude did not finish reading the photos; try a clearer photo")
     texts = [block.text for block in message.content if block.type == "text"]
