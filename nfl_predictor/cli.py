@@ -110,6 +110,9 @@ def main():
     pc = sub.add_parser("parlay", help="Grade a private printed parlay card and show the model's side of each row")
     pc.add_argument("--card", type=Path, required=True, help="Keep this file under the ignored work/cards directory")
     pc.add_argument("--week-feed", type=Path, required=True, help="Saved live-week.json for the same week, with its original pregame forecasts")
+    cd = sub.add_parser("cards", help="Open the dashboard on this computer with a Cards tab that reads, confirms and scores a photographed parlay card, progressive card or prop board")
+    cd.add_argument("--feed", default=None, help="Saved live-week.json or https address; defaults to the hosted tracker")
+    cd.add_argument("--port", type=int, default=4180)
     ck = sub.add_parser("check", help="Check freshness and official-lineup evidence")
     ck.add_argument("--manifest", type=Path, required=True)
     ck.add_argument("--final", action="store_true")
@@ -186,6 +189,10 @@ def main():
     elif args.command == "parlay":
         from .parlay import review_feed
         print(json.dumps(review_feed(read(args.card), read(args.week_feed)), indent=2))
+    elif args.command == "cards":
+        from .card_server import HOSTED_FEED, serve_cards
+        serve_cards(args.feed or HOSTED_FEED, args.port, args.root / "work/cards", args.root / "work/tracker",
+                    args.root / "web/dist", args.root / "assets/team-logos")
     elif args.command == "score-card":
         from .totals import score_card
         result = score_card(read(args.card), [read(path) for path in args.forecast], read(args.results))

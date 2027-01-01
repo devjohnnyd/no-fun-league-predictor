@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {choiceLabel,combineWeeks,nextViewUrl,nextWeekUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
+import {choiceLabel,combineWeeks,nflTabs,nextViewUrl,nextWeekUrl,performanceHref,validatePerformance,viewFromUrl} from "../web/src/content/performance/performance.mjs";
 
 test("season rates use game counts rather than averaging weekly rates",()=>{
   const metrics = combineWeeks([{wins:1,losses:0,decided:1,probabilityGames:1,brier:.04,logLoss:.2},{wins:1,losses:8,decided:9,probabilityGames:9,brier:.5,logLoss:1.2}]);
@@ -61,6 +61,13 @@ test("switching tabs in place keeps the week, order and other settings",()=>{
   assert.equal(new URL(season).searchParams.get("week"),"16");
   assert.equal(nextViewUrl(season,"games"),games);
   assert.equal(viewFromUrl("https://x.test/?page=other"),"games");
+});
+
+test("tabs are Games, Props, then Cards only where the card checker runs",()=>{
+  assert.deepEqual(nflTabs(true).map(([view])=>view),["games","props","cards"]);
+  assert.deepEqual(nflTabs(false).map(([view])=>view),["games","props"]);
+  assert.equal(viewFromUrl("https://x.test/?page=cards"),"cards");
+  assert.equal(viewFromUrl("https://x.test/?page=performance"),"performance");
 });
 
 test("a tab switch without a week falls back to a full page load",()=>{

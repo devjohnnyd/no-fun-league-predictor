@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Card checker</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f3;--card:#fff;--ink:#17211b;--dim:#5d6a62;--line:#d9ded9;--go:#14683f;--warn:#8a5200;--warnbg:#fff3dc;--bad:#a32a20}
+@media(prefers-color-scheme:dark){:root{--bg:#111613;--card:#1a211d;--ink:#edf2ee;--dim:#a0ada5;--line:#333e37;--go:#63cf95;--warn:#f0bd6a;--warnbg:#352a14;--bad:#ff9588}}
+*{box-sizing:border-box}.framed body{background:none}.framed main{max-width:none;padding:18px 0 24px}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:28px 16px 64px}h1{font-size:30px;margin:0 0 4px}h2{font-size:22px;margin:0 0 8px}h3{font-size:18px;margin:0}p{margin:6px 0}.dim{color:var(--dim)}small{font-size:14px}
+section{scroll-margin-top:72px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:18px}
+button,select,input{font:inherit;color:inherit}button{min-height:46px;padding:8px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:var(--card);font-weight:650}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+select,input[type=text],input[type=number]{min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:4px 8px;max-width:100%}input[type=number]{width:96px}input[type=file]{width:100%;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.photos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.photos img{height:110px;border-radius:8px;border:1px solid var(--line)}
+.item{border-top:1px solid var(--line);padding:12px 0}.item.check{background:var(--warnbg);margin:0 -10px;padding:12px 10px;border-radius:8px}.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}.sides label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.note{color:var(--warn)}.error{color:var(--bad);font-weight:600}.verdict{font-size:26px;font-weight:700;line-height:1.25}.good{color:var(--go)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 10px 8px 0;border-top:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--dim)}ul{padding-left:20px;margin:8px 0}
+@media(max-width:520px){.sides{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Card checker</h1><p class="dim">Runs on this computer only. It never places a bet.</p>
+<section id="upload"><h2>1. Add photos</h2>
+<p>One card at a time. Add the back too if it shows payouts or rules.</p>
+<div class="row"><input id="files" type="file" accept="image/*" multiple aria-label="Photos"></div><div id="photos" class="photos"></div>
+<p class="dim"><small>Photos go to Claude to be read, which costs a little API credit. This page does not save them.</small></p>
+<div class="row"><button id="read" class="main" disabled>Read photos</button><label>Card type <select id="kind"><option value="auto">Work it out for me</option><option value="card">Parlay, teaser or pleaser</option><option value="progressive">Progressive jackpot</option><option value="board">Prop board</option></select></label><span id="saved" class="row" hidden><select id="savedList" aria-label="Saved card"></select><button id="open">Open saved</button></span></div></section>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="confirm" hidden><h2>2. Check what was read</h2><p>Compare every line with the real card. Fix anything wrong, and remove rows you can't read.</p><div id="unclear"></div><div id="fields"></div>
+<p><label><input type="checkbox" id="sure"> I checked this against the card</label></p><button id="score" class="main" disabled>Score it</button></section>
+<section id="result" hidden tabindex="-1"></section></main>
+<script>
+const $=id=>document.getElementById(id);let images=[],draft=null,kind='card',busy=false;
+// Everything read from a photo is added as text, never as HTML.
+function el(tag,props={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='class')n.className=v;else if(k==='aria')n.setAttribute('aria-label',v);else n[k]=v}n.append(...kids.filter(k=>k!=null));return n}
+const pct=v=>v==null?'—':(100*v).toFixed(1)+'%',signed=v=>v>0?'+'+v:String(v),money=v=>'$'+v.toLocaleString('en-US',{maximumFractionDigits:0});
+// Inside the dashboard the frame has to grow before there is anywhere to scroll to.
+function jump(id,tries=20){const page=document.documentElement;
+ if(window.parent!==window&&tries&&page.scrollHeight>window.innerHeight+2){setTimeout(()=>jump(id,tries-1),100);return}
+ $(id).focus({preventScroll:true});$(id).scrollIntoView({block:'start'})}
+function say(text,bad){$('status').textContent=text;$('status').className=bad?'error':''}
+async function call(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let v;try{v=await r.json()}catch{throw Error('The card checker did not answer. Is it still running?')}if(!r.ok)throw Error(v.error);return v}
+async function work(text,job){if(busy)return;busy=true;buttons();say(text);try{await job();say('')}catch(e){say(e instanceof TypeError?'The card checker is not running.':e.message,true)}finally{busy=false;buttons()}}
+function buttons(){$('read').disabled=busy||!images.length;$('open').disabled=busy;$('score').disabled=busy||!$('sure').checked}
+function changed(){$('sure').checked=false;$('result').hidden=true;buttons()}
+// Redrawing makes uploads smaller and drops the photo's location data.
+async function shrink(file){let b;try{b=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{throw Error(file.name+" can't be opened here. Save it as a JPEG and try again.")}const s=Math.min(1,2400/Math.max(b.width,b.height)),c=el('canvas',{width:Math.round(b.width*s),height:Math.round(b.height*s)});c.getContext('2d').drawImage(b,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const url=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});return{type:'image/jpeg',data:url.split(',')[1],blob}}
+$('files').onchange=()=>work('Preparing photos…',async()=>{const files=[...$('files').files];images=[];$('photos').replaceChildren();if(files.length>4)throw Error('Add up to 4 photos at a time.');const ready=[];for(const f of files)ready.push(await shrink(f));images=ready;for(const i of images){const u=URL.createObjectURL(i.blob);$('photos').append(el('img',{src:u,alt:'Photo to read',onload:()=>URL.revokeObjectURL(u)}))}});
+$('read').onclick=()=>work('Reading the photos. This can take a minute or two…',async()=>show(await call('api/read',{kind:$('kind').value,images:images.map(({type,data})=>({type,data}))})));
+$('open').onclick=()=>work('Opening…',async()=>show(await call('api/open',{name:$('savedList').value})));
+$('sure').onchange=buttons;
+function num(value,set,aria,step=.5){return el('input',{type:'number',step,value:value??'',aria,oninput:e=>{set(e.target.value===''?null:Number(e.target.value));changed()}})}
+function pick(value,options,set,aria){const s=el('select',{aria,onchange:e=>{set(e.target.value);changed()}});for(const[v,t]of options)s.append(el('option',{value:v,textContent:t}));s.value=value??'';return s}
+function show(v){kind=v.board?'board':v.progressive?'progressive':'card';draft=v[kind];v.suspect=new Set((v.suspect||[]).map(i=>draft.rows[i]));$('unclear').replaceChildren();if(draft.unclear?.length)$('unclear').append(el('b',{class:'note'},'Hard to read'),el('ul',{},...draft.unclear.map(t=>el('li',{},t))));render(v);$('confirm').hidden=false;changed();setTimeout(jump,50,'confirm')}
+function render(v){const box=$('fields');box.replaceChildren();const drop=(list,item)=>el('button',{onclick:()=>{list.splice(list.indexOf(item),1);changed();render(v)}},'Remove');
+ if(kind==='board'){for(const o of draft.offers)box.append(el('div',{class:'item'},el('div',{class:'row'},el('h3',{},o.name),el('label',{},'Odds ',num(o.odds,x=>o.odds=x,o.name+' odds',1)),drop(draft.offers,o)),
+   el('ul',{},...o.legs.map(l=>el('li',{},l.stat==='other'?l.text:el('span',{class:'row'},el('input',{type:'text',value:l.player??'',aria:'Player',oninput:e=>{l.player=e.target.value;changed()}}),l.stat.replace('_',' ')+', at least',num(l.at_least,x=>l.at_least=x,(l.player||'Player')+' at least',1))))),
+   el('label',{},el('input',{type:'checkbox',checked:o.complete,onchange:e=>{o.complete=e.target.checked;changed()}}),' Every part of this bet is listed')));return}
+ if(kind==='progressive'){progressiveFields(v,box,drop);return}
+ box.append(el('div',{class:'row'},el('h3',{},draft.name),el('label',{},'Week ',num(draft.week,x=>draft.week=x,'Week',1)),el('label',{},'If a pick ties ',pick(draft.ties_lose==null?'':String(draft.ties_lose),[['','Choose…'],['true','it loses'],['false','it does not lose']],x=>draft.ties_lose=x===''?null:x==='true','If a pick ties'))));
+ if(v.week!==draft.week)box.append(el('p',{class:'note'},`Our forecasts are for week ${v.week}.`));
+ box.append(el('h3',{style:'margin-top:18px'},'Payouts'));if(!draft.payouts.length)box.append(el('p',{class:'note'},'None were found. Add them from the back of the card to get a verdict.'));
+ for(const p of draft.payouts)box.append(el('div',{class:'row',style:'margin:6px 0'},num(p.picks,x=>p.picks=x,'Picks',1),'picks pay',num(p.pays,x=>p.pays=x,'Pays',.01),pick(p.basis,[['to','to 1'],['for','for 1']],x=>p.basis=x,'Payout wording'),drop(draft.payouts,p)));
+ box.append(el('button',{onclick:()=>{draft.payouts.push({picks:null,pays:null,basis:'to'});changed();render(v)}},'Add a payout'),el('h3',{style:'margin:18px 0 6px'},'Lines'));
+ for(const r of draft.rows){const odd=v.suspect.has(r),blank=r.sides.some(s=>s.line==null);box.append(el('div',{class:'item'+(odd||blank?' check':'')},el('div',{class:'row'},el('b',{},`${r.away} at ${r.home}`),el('span',{class:'dim'},r.kind==='total'?'Total':'Spread'),drop(draft.rows,r)),odd?el('p',{class:'note'},"These two lines don't fit the rest of the card. Check both."):null,blank?el('p',{class:'note'},'A line is blank. It will not be scored.'):null,
+   el('div',{class:'sides'},...r.sides.map(s=>el('label',{},el('span',{},(s.number==null?'':'#'+s.number+' ')+s.side),num(s.line,x=>s.line=x,`${s.side} line, ${r.away} at ${r.home}`))))))}}
+function progressiveFields(v,box,drop){
+ box.append(el('div',{class:'row'},el('h3',{},draft.name),el('label',{},'Week ',num(draft.week,x=>draft.week=x,'Week',1)),el('label',{},'Jackpot $',num(draft.jackpot,x=>draft.jackpot=x,'Jackpot in dollars',1)),el('label',{},'Bet $',num(draft.stake,x=>draft.stake=x,'Bet in dollars',1)),el('label',{},'Winners ',pick(draft.shared==null?'':String(draft.shared),[['','not known'],['true','split the jackpot'],['false','each get all of it']],x=>draft.shared=x===''?null:x==='true','What winners get'))));
+ if(v.week!==draft.week)box.append(el('p',{class:'note'},`Our forecasts are for week ${v.week}.`));
+ box.append(el('p',{style:'margin-top:14px'},`${draft.rows.length} picks. This must match the card, because every one has to win.`));
+ for(const r of draft.rows){const blank=r.sides.some(s=>s.number==null||(r.kind==='total'&&s.line==null));box.append(el('div',{class:'item'+(blank?' check':'')},el('div',{class:'row'},el('b',{},`${r.away} at ${r.home}`),el('span',{class:'dim'},r.kind==='total'?'Total':'Winner'),drop(draft.rows,r)),blank?el('p',{class:'note'},'Something is blank. Fill it in from the card.'):null,
+  el('div',{class:'sides'},...r.sides.map(s=>el('div',{class:'row'},el('label',{},'# ',num(s.number,x=>s.number=x,`${s.side} pick number, ${r.away} at ${r.home}`,1)),s.side,r.kind==='total'?num(s.line,x=>s.line=x,`${s.side} line, ${r.away} at ${r.home}`):null)))))}}
+$('score').onclick=()=>work(kind==='board'?'Checking players and prices…':'Scoring…',async()=>{const v=await call('api/score',{confirmed:true,[kind]:draft});({board,card,progressive})[kind](v);$('result').hidden=false;setTimeout(jump,50,'result')});
+function table(heads,rows){return el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},...heads.map(h=>el('th',{scope:'col'},h)))),el('tbody',{},...rows.map(r=>el('tr',{},...r.map(c=>el('td',{},c)))))))}
+const stamp=v=>new Date(v).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const name=s=>(s.number==null?'':'#'+s.number+' ')+s.side+' '+(s.line==null?'':s.kind==='total'?s.line:signed(s.line));
+function card(v){const b=v.best,out=[el('h2',{},'3. Result')];
+ if(v.verdict==='bet')out.push(el('p',{class:'verdict good'},`Strongest option: ${b.picks} picks at ${b.pays} ${b.basis} 1`),el('ul',{},...b.sides.map(s=>el('li',{},`${name(s)} (${s.game})`))),el('p',{},`Each pick needs to win ${pct(b.break_even)} of the time. All of these clear that by at least ${(100*v.cushion).toFixed(0)} points using both our model and the sportsbook line.`));
+ else if(v.verdict==='no_bet')out.push(el('p',{class:'verdict'},'No good bet here'),el('p',{},'No payout on this card has enough picks that beat its break-even rate by both our model and the sportsbook line.'));
+ else out.push(el('p',{class:'verdict'},'Payouts needed'),el('p',{},'Without payouts we can show chances, but not whether the card is worth playing.'));
+ if(v.tickets.length)out.push(table(['Picks','Pays','Needed per pick','Holds up?'],v.tickets.map(t=>[String(t.picks),`${t.pays} ${t.basis} 1`,pct(t.break_even),t.good?'Yes':t.cushion==null?'Not enough picks':'No'])));
+ out.push(el('h3',{style:'margin-top:20px'},'Every side'),table(['Side','Our model','Sportsbook line','Why not'],v.sides.map(s=>[el('span',{},el('b',{},name(s)),el('br'),el('small',{class:'dim'},[s.game,...s.notes].join(' · '))),pct(s.model),pct(s.market),s.reason||(s.passes?'Passes':'')])),el('p',{class:'dim'},el('small',{},`${v.note} Forecasts as of ${stamp(v.forecast_as_of)}.`)));$('result').replaceChildren(...out)}
+function board(v){const out=[el('h2',{},'3. Just for fun')],top=v.offers.find(o=>o.name===v.best);
+ if(top)out.push(el('p',{class:'verdict'},`Best long shot: ${top.name} at ${signed(top.odds)}`),el('p',{},`A $20 bet would win ${money(top.wins_per_20)}. `+(v.best_is_fair?'On our numbers the odds are at least fair.':'It is the best of these for its payout, but the odds are still a little worse than fair.')));
+ else out.push(el('p',{class:'verdict'},"We can't compare these"),el('p',{},'None of the bets could be fully estimated.'));
+ for(const o of v.offers)out.push(el('div',{class:'item'},el('h3',{},`${o.name} ${signed(o.odds)}`),o.problem?el('p',{class:'note'},o.problem):el('p',{},`Typical part: ${pct(o.typical)} chance. The odds need ${pct(o.needed)}.`),o.linked?el('p',{class:'dim'},'Parts are in the same game, so they rise and fall together. That makes this comparison rougher.'):null,el('ul',{},...o.legs.map(l=>el('li',{},`${l.text||l.player}: ${pct(l.chance)} `,el('small',{class:'dim'},l.reason))))));
+ out.push(el('p',{class:'dim'},el('small',{},`${v.note} Forecasts as of ${stamp(v.forecast_as_of)}.`)));$('result').replaceChildren(...out)}
+function progressive(v){const marks=v.picks.flatMap(p=>p.side?p.numbers:[]),either=v.picks.filter(p=>!p.side&&!p.blocked),out=[el('h2',{},'3. Just for fun')];
+ const title={both:'The jackpot is big enough, on paper',book_only:'Close call',model_only:'Close call',neither:'The jackpot is too small',incomplete:"We can't judge this card"}[v.verdict];
+ out.push(el('p',{class:'verdict'},title));
+ if(v.verdict==='incomplete')out.push(el('p',{},'Every pick has to win, and at least one game below has started or has no usable forecast.'));
+ else{out.push(el('p',{},`To break even, a typical pick has to win ${pct(v.needed)} of the time. These picks average ${pct(v.book)} by the sportsbook and ${pct(v.model)} by our model.`));
+  if(v.split_ways&&v.shared!==false)out.push(el('p',{},(v.split_ways>=50?'Even a 50-way split would':v.split_ways>1?`By the sportsbook's numbers it still breaks even split ${v.split_ways} ways, but not ${v.split_ways+1}.`:'Any split of the jackpot would make it a losing bet.').replace(/would$/,'would still break even by the sportsbook\'s numbers.')+(v.shared==null?' Check the back of the card to see whether winners split it.':'')));
+  out.push(el('h3',{style:'margin-top:16px'},'Mark these numbers'),el('p',{class:'verdict'},marks.join(', ')));
+  if(either.length)out.push(el('p',{},'Plus one from each pair: '+either.map(p=>p.numbers.join(' or ')).join('; ')))}
+ out.push(table(['Pick','Sportsbook','Our model','Notes'],v.picks.map(p=>[el('span',{},el('b',{},(p.numbers.length?'#'+p.numbers.join(' or #')+' ':'')+(p.side||(p.blocked?'No pick':'Either side'))+(p.line==null?'':' '+p.line)),el('br'),el('small',{class:'dim'},p.game)),pct(p.book),pct(p.model),[p.blocked,p.disagrees?'Our model leans the other way':null,p.kind==='total'&&!p.blocked?'Counted as a coin flip':null,...p.notes].filter(Boolean).join('. ')])),el('p',{class:'dim'},el('small',{},`${v.note} Forecasts as of ${stamp(v.forecast_as_of)}.`)));$('result').replaceChildren(...out)}
+call('api/saved').then(v=>{if(v.cards.length){$('savedList').append(...v.cards.map(c=>el('option',{value:c,textContent:c.replace('.json','')})));$('saved').hidden=false}}).catch(()=>{});
+if(window.parent!==window)document.documentElement.className='framed';
+</script></body></html>

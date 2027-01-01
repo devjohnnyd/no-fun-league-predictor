@@ -28,7 +28,12 @@ export function performanceHref(view, location=window.location) {
 
 export function viewFromUrl(href) {
   const page = new URL(href).searchParams.get("page");
-  return page === "performance" || page === "props" ? page : "games";
+  return ["performance", "props", "cards"].includes(page) ? page : "games";
+}
+
+/** Tabs in order. Season performance is hidden for now; its address still opens it. Cards needs the local server. */
+export function nflTabs(cards) {
+  return [["games","Games"],["props","Props"],...(cards ? [["cards","Cards"]] : [])];
 }
 
 /** The same page showing another tab, or null when the week is unknown and the server has to choose it. */

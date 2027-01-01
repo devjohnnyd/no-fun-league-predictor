@@ -12,6 +12,9 @@ const subscribe = notify => {
 /** The open tab, read from the address so reloading, sharing and the Back button all agree. */
 export const useNflView = () => useSyncExternalStore(subscribe, current, () => "games");
 
+/** Only the local card checker's server adds this tag, so the public site never shows a tab it cannot run. */
+export const hasCards = () => Boolean(document.querySelector('meta[name="nfl-cards"]'));
+
 const currentWeek = () => new URL(window.location.href).searchParams.get("week");
 /** The requested week as written in the address, or null before the server has chosen one. */
 export const useNflWeek = () => useSyncExternalStore(subscribe, currentWeek, () => null);
