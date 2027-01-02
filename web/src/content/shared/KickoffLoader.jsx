@@ -4,6 +4,8 @@ import "./kickoff-loader.css";
 
 export function KickoffLoader({ title, error, children }) {
   const [seconds, setSeconds] = useState(0);
+  // Most loads end within a line or two, so each starts somewhere new.
+  const [first] = useState(() => Math.floor(Math.random() * waitingLines.length));
   useEffect(() => { const timer = setInterval(() => setSeconds(value => value + 1), 1000); return () => clearInterval(timer); }, []);
   return <div className="nfl-loader">
     <svg className="nfl-loader-field" viewBox="0 0 320 130" aria-hidden="true">
@@ -17,7 +19,7 @@ export function KickoffLoader({ title, error, children }) {
       </g></g></g>
     </svg>
     <strong role="status">{title}</strong>
-    <span className="nfl-loader-line" key={Math.floor(seconds / 3)} aria-hidden="true">{waitingLines[Math.floor(seconds / 3) % waitingLines.length]}</span>
+    <span className="nfl-loader-line" key={Math.floor(seconds / 3)} aria-hidden="true">{waitingLines[(first + Math.floor(seconds / 3)) % waitingLines.length]}</span>
     <p>{error || waitNote(seconds)}{seconds >= 6 && <span className="nfl-loader-time" aria-hidden="true"> {seconds}s</span>}</p>
     {children}
   </div>;

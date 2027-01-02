@@ -160,7 +160,7 @@ class AnalysisRefresh:
                 raise ValueError("New forecasts blocked: " + "; ".join(reason for game in batch["blocked"] for reason in game["reasons"]))
             write_new(root / "dataset-reference.json", {"path": str(dataset_path.relative_to(self.output)), "sha256": sha256(dataset_path)})
             self.manager.install(dataset, batch, root / "release/forecast.json")
-            outcome = dict(state="complete", message=f"Saved {len(batch['forecast'])} fresh pregame winner, totals and spread projections; {len(batch['blocked'])} blocked games.",
+            outcome = dict(state="complete", message=f"Forecasts saved for {len(batch['forecast'])} game{'s' * (len(batch['forecast']) != 1)}." + (f" {len(batch['blocked'])} on hold until required information is available." if batch["blocked"] else ""),
                            releasedGames=len(batch["forecast"]), blockedGames=len(batch["blocked"]),
                            blockedEvents=sorted(str(game["event_id"]) for game in batch["blocked"]),
                            completedAt=datetime.now(timezone.utc).isoformat())

@@ -79,13 +79,19 @@ function TopProps({ props, week }) {
   if (!props) return <div className="nfl-empty"><strong>No props for {weekLabel(week)}</strong><p>Up to three are saved before kickoff, once the week's games have been analyzed and priced.</p></div>;
   const { wins, losses } = props.record;
   return <section className="nfl-props" aria-label="Top player props" data-reviewed-rows>
-    <h2>Top props <small>Experimental{wins + losses ? ` · ${wins}–${losses}` : ""}</small></h2>
+    <div className="nfl-props-heading"><h2>Top props</h2><span>Experimental{wins + losses ? ` · ${wins}–${losses} so far` : ""}</span></div>
     {props.picks.length ? <ol>{props.picks.map(pick => <li key={`${pick.player}:${pick.bet}`}>
-      <div className="nfl-prop-bet"><strong>{pick.player} {pick.bet}</strong><span className={`nfl-mark is-${pick.result.toLowerCase().replace(" ", "-")}`}>{pick.result}</span></div>
-      <div className="nfl-prop-odds">{pick.team} vs {pick.opponent} · {price(pick.price)} {pick.book} · Our chance <b>{chanceText(pick.chanceWithoutIncentive)}</b> · Odds imply {chanceText(pick.implied)}</div>
-      <p>{pick.reason}</p>
-      {pick.incentives.map(item => <p key={item.stat}><a href={item.url} target="_blank" rel="noreferrer">{incentiveText(item)}</a>{item.published ? ` (${item.published})` : ""}. With it: {chanceText(pick.chance)}.</p>)}
-    </li>)}</ol> : <p>No props qualify right now.</p>}
+      <div className="nfl-prop-top"><span>{pick.team} vs {pick.opponent}</span><span className={`nfl-mark is-${pick.result.toLowerCase().replace(" ", "-")}`}>{pick.result}</span></div>
+      <h3>{pick.player}</h3>
+      <p className="nfl-prop-bet">{pick.bet.charAt(0).toUpperCase() + pick.bet.slice(1)}</p>
+      <dl>
+        <div><dt>Our chance</dt><dd>{chanceText(pick.chanceWithoutIncentive)}</dd></div>
+        <div><dt>Odds imply</dt><dd>{chanceText(pick.implied)}</dd></div>
+        <div><dt>{pick.book}</dt><dd>{price(pick.price)}</dd></div>
+      </dl>
+      <p className="nfl-prop-why">{pick.reason}</p>
+      {pick.incentives.map(item => <p className="nfl-prop-why" key={item.stat}><a href={item.url} target="_blank" rel="noreferrer">{incentiveText(item)}</a>{item.published ? ` (${item.published})` : ""}. With it: {chanceText(pick.chance)}.</p>)}
+    </li>)}</ol> : <p className="nfl-prop-why">No props qualify right now.</p>}
   </section>;
 }
 
@@ -251,12 +257,12 @@ function MatchupsContent({ view }) {
       <NflViews active={view} />
       <div className="nfl-toolbar-controls">
         <label className="nfl-week-select"><span className="nfl-visually-hidden">NFL week</span><select aria-label="NFL week" value={shownWeek} onChange={event => switchWeek(event.target.value)}>{[...new Set([...Object.keys(snapshot.seasonSchedule || {[snapshot.period?.week]:[]}), ...Object.keys(PLAYOFF_ROUNDS)])].map(week => <option key={week} value={week}>{weekLabel(week)}</option>)}</select></label>
-        {view === "games" && (loading || games.length > 1) && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "Sort: latest first" : "Sort: earliest first"}</Button>}
+        {view === "games" && (loading || games.length > 1) && <Button className="nfl-tool" onClick={changeOrder} aria-label={`Games sorted ${latestFirst ? "latest" : "earliest"} kickoff first. Show ${latestFirst ? "earliest" : "latest"} first`}>{latestFirst ? "Latest first" : "Earliest first"}</Button>}
         <Button className="nfl-tool nfl-tool-refresh" disabled={busy || pending} onClick={refreshAnalysis} aria-label="Refresh data and analysis"><Icon name="refresh" /><span>{busy ? "Refreshing…" : "Refresh"}</span></Button>
       </div>
     </div>
     {loading ? <KickoffLoader key={shownWeek} title={`Loading ${weekLabel(shownWeek)}`} error={snapshot.nflFeed?.error} /> : <div className={pending ? "nfl-week-changing" : undefined} aria-busy={pending || undefined}>
-    <p className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{snapshot.period?.season} season · {stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Scores & lines" : "Snapshot"} {age.text}</p>
+    <p className={`nfl-feed-label ${stale ? "is-stale" : ""}`} role="status"><span className="nfl-feed-dot" />{snapshot.period?.season} season · {stale ? "Last update" : snapshot.nflFeed?.status === "connected" ? "Updated" : "Snapshot"} {age.text}</p>
     {job.message && <div className={`nfl-job-status is-${job.state}`} role="status">{job.week ? `Week ${job.week}: ` : ""}{job.message}</div>}
     {snapshot.nflFeed?.error && <div className="nfl-feed-warning" role="status">Live updates are temporarily unavailable. Scores below retain their last successful update.</div>}
     {view === "props" ? <>

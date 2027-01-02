@@ -11,7 +11,11 @@ export function feedErrorMessage(error, loaded) {
 }
 
 export const waitingLines = ["Warming up the kicker…", "Measuring for the first down…", "Asking the ref for another look…",
-  "Drawing it up on the whiteboard…", "Refilling the Gatorade…", "Calling an audible…", "Icing the kicker…", "Checking under the hood…"];
+  "Drawing it up on the whiteboard…", "Refilling the Gatorade…", "Calling an audible…", "Icing the kicker…", "Checking under the hood…",
+  "Timing Tom Brady's 40. Get comfortable…", "Tom Brady is un-retiring again…", "Checking the air pressure for Tom…",
+  "Down 28–3. Tom isn't worried…", "Calling up pick 199…", "Making Tom an avocado ice cream…", "Tom wants one more season…",
+  "Cutting the sleeves off Bill's hoodie…", "Waiting for Belichick to smile…", "Belichick has no comment…",
+  "Bill lists this page as questionable…", "We're on to Cincinnati…", "Bill says do your job. We're trying…"];
 
 /** What the wait really is, once it is long enough to wonder about. */
 export function waitNote(seconds) {

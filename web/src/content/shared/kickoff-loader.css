@@ -11,7 +11,7 @@
 .nfl-loader-rise { animation:nfl-loader-rise 2.4s infinite; transform:translate(0,99px); }
 .nfl-loader-ball { animation:nfl-loader-spin 2.4s linear infinite; transform:rotate(-70deg); }
 .nfl-loader strong { color:var(--text); font-size:17px; }
-.nfl-loader-line { margin-top:8px; font-size:15px; animation:nfl-loader-line .35s ease-out; }
+.nfl-loader-line { margin-top:8px; text-wrap:balance; font-size:15px; animation:nfl-loader-line .35s ease-out; }
 .nfl-loader p { max-width:340px; min-height:40px; margin:6px 0 12px; font-size:13px; line-height:1.5; }
 .nfl-loader-time { font-variant-numeric:tabular-nums; }
 @keyframes nfl-loader-flight { 0%,14% { transform:translate(40px,0); } 72%,100% { transform:translate(274px,0); } }
